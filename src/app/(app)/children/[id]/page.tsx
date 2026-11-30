@@ -10,6 +10,7 @@ import { AcademicsTab } from "@/features/academics/academics-tab";
 import { AdmissionTab } from "@/features/admissions/admission-tab";
 import { DocumentsTab } from "@/features/documents/documents-tab";
 import { EntrySheet } from "@/features/entries/entry-sheet";
+import { FamilyTab } from "@/features/family/family-tab";
 import { HealthTab } from "@/features/health/health-tab";
 import { JourneyTimeline } from "@/features/entries/journey-timeline";
 import { ResponsibilitiesPanel } from "@/features/duties/responsibilities-panel";
@@ -22,12 +23,13 @@ import { strings } from "@/lib/strings";
 import { childSubjectConcerns, listChildAssessments } from "@/server/academics/queries";
 import { getAdmissionForChild } from "@/server/admissions/queries";
 import { requireScreen } from "@/server/auth/guards";
-import { currentAcademicYear, getChild } from "@/server/children/queries";
+import { childLookups, currentAcademicYear, getChild } from "@/server/children/queries";
 import { childDutyCounts, childDutyHistory, childResponsibilities } from "@/server/duties/profile";
 import { entryCategories } from "@/server/entries/lookups";
 import { getEntryWithThread, listEntriesForChild } from "@/server/entries/queries";
 import { listChildTimeline } from "@/server/entries/timeline";
 import { documentKinds, getChildPhotoUrl, listChildDocuments } from "@/server/documents/queries";
+import { getFamily } from "@/server/family/queries";
 import { getHealthProfile, getMedicalAlerts } from "@/server/health/queries";
 import { preferences } from "@/server/settings/queries";
 
@@ -160,6 +162,11 @@ export default async function ChildProfilePage({
     ? await Promise.all([listChildDocuments(user, id, { before }), documentKinds(user)])
     : null;
 
+  // The Family tab (M6-03): guardians (shared with siblings), siblings and
+  // the education history. Every reader sees it; only `child.write` edits it.
+  const isFamily = active?.key === "family";
+  const familyData = isFamily ? await Promise.all([getFamily(user, id), childLookups()]) : null;
+
   // The sheet returns to the tab it was opened from; the Journey tab keeps its
   // category chip, the Health tab its notes (M6-01).
   const backTab = active?.key ?? "journey";
@@ -249,6 +256,13 @@ export default async function ChildProfilePage({
             entries={healthData[1].rows}
             hasMore={healthData[1].hasMore}
             canWrite={can(user, "health.write")}
+          />
+        ) : isFamily && familyData ? (
+          <FamilyTab
+            childId={profile.id}
+            family={familyData[0]}
+            relations={familyData[1].relations}
+            canWrite={can(user, "child.write")}
           />
         ) : isAcademics ? (
           <AcademicsTab years={assessmentYears} concerns={concerns} />
