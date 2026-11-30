@@ -14,6 +14,7 @@ import { FamilyTab } from "@/features/family/family-tab";
 import { HealthTab } from "@/features/health/health-tab";
 import { JourneyTimeline } from "@/features/entries/journey-timeline";
 import { ResponsibilitiesPanel } from "@/features/duties/responsibilities-panel";
+import { SkillsTab } from "@/features/skills/skills-tab";
 import { RememberView } from "@/features/children/remember-view";
 import { groupAssessmentsByYear } from "@/lib/academic-progress";
 import { shiftAcademicYear } from "@/lib/academic-year";
@@ -31,6 +32,7 @@ import { listChildTimeline } from "@/server/entries/timeline";
 import { documentKinds, getChildPhotoUrl, listChildDocuments } from "@/server/documents/queries";
 import { getFamily } from "@/server/family/queries";
 import { getHealthProfile, getMedicalAlerts } from "@/server/health/queries";
+import { listAchievements, skillAreas } from "@/server/skills/queries";
 import { preferences } from "@/server/settings/queries";
 
 type TabKey = keyof typeof strings.children.tabs;
@@ -167,6 +169,13 @@ export default async function ChildProfilePage({
   const isFamily = active?.key === "family";
   const familyData = isFamily ? await Promise.all([getFamily(user, id), childLookups()]) : null;
 
+  // The Skills & achievements tab (M6-04): areas come from `v_achievements`,
+  // the achievement entries bring the level, result and certificate.
+  const isSkills = active?.key === "skills";
+  const skillsData = isSkills
+    ? await Promise.all([skillAreas(user, id), listAchievements(user, id, { before })])
+    : null;
+
   // The sheet returns to the tab it was opened from; the Journey tab keeps its
   // category chip, the Health tab its notes (M6-01).
   const backTab = active?.key ?? "journey";
@@ -263,6 +272,13 @@ export default async function ChildProfilePage({
             family={familyData[0]}
             relations={familyData[1].relations}
             canWrite={can(user, "child.write")}
+          />
+        ) : isSkills && skillsData ? (
+          <SkillsTab
+            childId={profile.id}
+            skills={skillsData[0]}
+            achievements={skillsData[1].rows}
+            hasMore={skillsData[1].hasMore}
           />
         ) : isAcademics ? (
           <AcademicsTab years={assessmentYears} concerns={concerns} />

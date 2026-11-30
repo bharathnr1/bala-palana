@@ -21,6 +21,18 @@ export const vChildTimeline = pgView("v_child_timeline", {
   categoryKey: text("category_key"),
 }).existing();
 
+/**
+ * Skills and achievements per child and academic year (M6-04). Labels, not
+ * ids, and only staff-visible entries feed it (D13).
+ */
+export const vAchievements = pgView("v_achievements", {
+  childId: uuid("child_id").notNull(),
+  academicYear: text("academic_year").notNull(),
+  area: text("area"),
+  level: text("level"),
+  result: text("result"),
+}).existing();
+
 /** Cycles served per child, duty and academic year (M3-02, read by M3-05). */
 export const vDutyCounts = pgView("v_duty_counts", {
   childId: uuid("child_id").notNull(),

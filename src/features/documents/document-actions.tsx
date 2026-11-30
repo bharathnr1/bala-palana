@@ -6,11 +6,9 @@ import { useState, useTransition } from "react";
 import { Alert } from "@/components/alert";
 import { Button } from "@/components/ui/button";
 import { strings } from "@/lib/strings";
-import {
-  deleteDocumentAction,
-  documentUrlAction,
-  setProfilePhotoAction,
-} from "@/server/documents/actions";
+import { deleteDocumentAction, setProfilePhotoAction } from "@/server/documents/actions";
+
+import { DocumentLink } from "./document-link";
 
 /**
  * Row actions for one document (M6-02). The signed URL is minted only when
@@ -32,28 +30,7 @@ export function DocumentActions({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [opening, startOpening] = useTransition();
   const [working, startWorking] = useTransition();
-
-  function view() {
-    startOpening(async () => {
-      const form = new FormData();
-      form.set("id", id);
-      const result = await documentUrlAction(form);
-      if (!result.ok) {
-        setError(result.error.message);
-        return;
-      }
-      setError(null);
-      // A synthetic link click is not a pop-up, so the gesture-free async
-      // continuation still opens the private file in a new tab.
-      const link = document.createElement("a");
-      link.href = result.data;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.click();
-    });
-  }
 
   function setPhoto() {
     startWorking(async () => {
@@ -89,9 +66,7 @@ export function DocumentActions({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" className="h-11" onClick={view} loading={opening}>
-          {opening ? strings.documents.opening : strings.documents.view}
-        </Button>
+        <DocumentLink id={id} />
         {canSetPhoto && isImage && !isPhoto ? (
           <Button
             type="button"
