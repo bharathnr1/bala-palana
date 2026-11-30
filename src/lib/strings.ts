@@ -195,7 +195,7 @@ export const strings = {
       academics: "Assessments arrive with M4-03.",
       skills: "Skills and achievements arrive with M6-04.",
       responsibilities: "Responsibilities and duties arrive with M3-05.",
-      health: "The health tab arrives with M6-01.",
+      health: "No health details recorded yet.",
       family: "The family tab arrives with M6-03.",
       documents: "Documents arrive with M6-02.",
       fees: "Fees arrive with M7-02.",

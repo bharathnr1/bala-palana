@@ -150,8 +150,11 @@ export default async function ChildProfilePage({
       ])
     : null;
 
-  const backHref = `/children/${profile.id}?tab=journey${
-    activeCategory ? `&category=${activeCategory.key}` : ""
+  // The sheet returns to the tab it was opened from; the Journey tab keeps its
+  // category chip, the Health tab its notes (M6-01).
+  const backTab = active?.key ?? "journey";
+  const backHref = `/children/${profile.id}?tab=${backTab}${
+    backTab === "journey" && activeCategory ? `&category=${activeCategory.key}` : ""
   }`;
   const isAuthor = thread?.entry.authorId === user.id;
   const canEditEntry = thread

@@ -19,27 +19,31 @@ export type HealthFormValues = {
 
 const INPUT = "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2";
 
+/** Limits mirror the server schema, so a long paste fails visibly, not silently. */
 const FIELDS: readonly {
   id: keyof HealthFormValues;
   label: string;
+  maxLength: number;
   multiline?: boolean;
 }[] = [
-  { id: "bloodGroup", label: strings.health.bloodGroup },
-  { id: "medicalAlerts", label: strings.health.medicalAlerts, multiline: true },
-  { id: "allergies", label: strings.health.allergies, multiline: true },
-  { id: "conditions", label: strings.health.conditions, multiline: true },
-  { id: "emergencyNotes", label: strings.health.emergencyNotes, multiline: true },
+  { id: "bloodGroup", label: strings.health.bloodGroup, maxLength: 10 },
+  { id: "medicalAlerts", label: strings.health.medicalAlerts, maxLength: 1000, multiline: true },
+  { id: "allergies", label: strings.health.allergies, maxLength: 1000, multiline: true },
+  { id: "conditions", label: strings.health.conditions, maxLength: 2000, multiline: true },
+  { id: "emergencyNotes", label: strings.health.emergencyNotes, maxLength: 1000, multiline: true },
 ];
 
 function Field({
   id,
   label,
   defaultValue,
+  maxLength,
   multiline = false,
 }: {
   id: "bloodGroup" | "allergies" | "conditions" | "medicalAlerts" | "emergencyNotes";
   label: string;
   defaultValue: string | null;
+  maxLength: number;
   multiline?: boolean;
 }) {
   return (
@@ -48,9 +52,22 @@ function Field({
         {label}
       </label>
       {multiline ? (
-        <textarea id={id} name={id} rows={3} defaultValue={defaultValue ?? ""} className={INPUT} />
+        <textarea
+          id={id}
+          name={id}
+          rows={3}
+          maxLength={maxLength}
+          defaultValue={defaultValue ?? ""}
+          className={INPUT}
+        />
       ) : (
-        <input id={id} name={id} defaultValue={defaultValue ?? ""} className={INPUT} />
+        <input
+          id={id}
+          name={id}
+          maxLength={maxLength}
+          defaultValue={defaultValue ?? ""}
+          className={INPUT}
+        />
       )}
     </div>
   );
@@ -83,6 +100,7 @@ export function HealthForm({
           id={field.id}
           label={field.label}
           defaultValue={values?.[field.id] ?? null}
+          maxLength={field.maxLength}
           multiline={field.multiline}
         />
       ))}
