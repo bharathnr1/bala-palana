@@ -10,6 +10,7 @@ import { strings } from "@/lib/strings";
 import { AppError } from "@/server/auth/errors";
 import { assertCan } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
+import { isUniqueViolation } from "@/server/db/errors";
 import { mutate } from "@/server/db/mutate";
 import { feedback } from "@/server/db/schema";
 import { createUploadUrl, removeObject, STORAGE_BUCKETS } from "@/server/storage";
@@ -100,23 +101,4 @@ export async function triageFeedback(
   if (!row) throw new AppError("NOT_FOUND", strings.feedback.errors.notFound);
 
   return row;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return postgresErrorCode(error) === "23505";
-}
-
-/** Drizzle wraps driver errors, so the Postgres code can sit on `cause`. */
-function postgresErrorCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null) return undefined;
-
-  const code = (error as { code?: unknown }).code;
-  if (typeof code === "string") return code;
-
-  const cause = (error as { cause?: unknown }).cause;
-  if (typeof cause === "object" && cause !== null) {
-    const causeCode = (cause as { code?: unknown }).code;
-    if (typeof causeCode === "string") return causeCode;
-  }
-  return undefined;
 }

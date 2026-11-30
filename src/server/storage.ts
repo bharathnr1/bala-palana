@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { DOCUMENT_MIME_TYPES, MAX_DOCUMENT_BYTES } from "@/lib/documents";
 import { env, requireEnv } from "@/lib/env";
 import { strings } from "@/lib/strings";
 import { AppError } from "@/server/auth/errors";
@@ -20,8 +21,8 @@ const BUCKET_OPTIONS: Record<StorageBucket, { fileSizeLimit: number; allowedMime
   {
     "child-files": {
       // Images are compressed on the phone; PDFs are capped client-side too (D16).
-      fileSizeLimit: 5 * 1024 * 1024,
-      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
+      fileSizeLimit: MAX_DOCUMENT_BYTES,
+      allowedMimeTypes: [...DOCUMENT_MIME_TYPES],
     },
     "feedback-audio": {
       // A three-minute webm/opus note is well under 10 MB.
