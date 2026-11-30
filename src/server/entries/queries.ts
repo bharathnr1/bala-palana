@@ -129,7 +129,7 @@ export async function listEntriesByIds(
 export async function listEntriesForChild(
   user: SessionUser,
   childId: string,
-  options: { before?: Date; limit?: number } = {},
+  options: { before?: Date; limit?: number; categoryKey?: string } = {},
 ): Promise<ChildEntries> {
   assertCan(user, "child.read");
   const limit = Math.min(options.limit ?? ENTRIES_PAGE_SIZE, ENTRIES_PAGE_SIZE);
@@ -138,6 +138,9 @@ export async function listEntriesForChild(
   const visibility = visibleTo(user);
   if (visibility) conditions.push(visibility);
   if (options.before) conditions.push(lt(entry.occurredAt, options.before));
+  // The Health tab (M6-01) asks for one category; the visibility filter above
+  // still applies, so a teacher's list stays empty.
+  if (options.categoryKey) conditions.push(eq(category.key, options.categoryKey));
 
   const rows = await getDb()
     .select(entryColumns)

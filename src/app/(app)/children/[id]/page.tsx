@@ -4,10 +4,12 @@ import { notFound } from "next/navigation";
 
 import { ChildAvatar } from "@/components/child-avatar";
 import { EmptyState } from "@/components/empty-state";
+import { MedicalAlertBanner } from "@/components/medical-alert-banner";
 import { Button } from "@/components/ui/button";
 import { AcademicsTab } from "@/features/academics/academics-tab";
 import { AdmissionTab } from "@/features/admissions/admission-tab";
 import { EntrySheet } from "@/features/entries/entry-sheet";
+import { HealthTab } from "@/features/health/health-tab";
 import { JourneyTimeline } from "@/features/entries/journey-timeline";
 import { ResponsibilitiesPanel } from "@/features/duties/responsibilities-panel";
 import { RememberView } from "@/features/children/remember-view";
@@ -22,8 +24,9 @@ import { requireScreen } from "@/server/auth/guards";
 import { currentAcademicYear, getChild } from "@/server/children/queries";
 import { childDutyCounts, childDutyHistory, childResponsibilities } from "@/server/duties/profile";
 import { entryCategories } from "@/server/entries/lookups";
-import { getEntryWithThread } from "@/server/entries/queries";
+import { getEntryWithThread, listEntriesForChild } from "@/server/entries/queries";
 import { listChildTimeline } from "@/server/entries/timeline";
+import { getHealthProfile, getMedicalAlerts } from "@/server/health/queries";
 import { preferences } from "@/server/settings/queries";
 
 type TabKey = keyof typeof strings.children.tabs;
@@ -64,10 +67,14 @@ export default async function ChildProfilePage({
 }) {
   const user = await requireScreen("child.read");
   const { id } = await params;
-  const { tab, category, year, entry: entryParam } = await searchParams;
+  const { tab, category, year, before: beforeParam, entry: entryParam } = await searchParams;
 
   const profile = await getChild(user, id);
   if (!profile) notFound();
+
+  // Safety-critical and visible to every adult (D13); the query selects this
+  // field alone, so the rest of the profile never reaches a teacher.
+  const medicalAlerts = await getMedicalAlerts(user, profile.id);
 
   const tabs = TABS.filter((entry) => can(user, entry.action));
   const requested = first(tab);
@@ -128,6 +135,21 @@ export default async function ChildProfilePage({
   const isAdmission = active?.key === "admission";
   const admission = isAdmission ? await getAdmissionForChild(user, id) : null;
 
+  // The Health tab (M6-01): the full profile and the child's health notes,
+  // both behind `restricted.read`.
+  const isHealth = active?.key === "health";
+  const beforeRaw = first(beforeParam);
+  const before = beforeRaw ? new Date(beforeRaw) : undefined;
+  const healthData = isHealth
+    ? await Promise.all([
+        getHealthProfile(user, id),
+        listEntriesForChild(user, id, {
+          categoryKey: "health",
+          before: before && !Number.isNaN(before.getTime()) ? before : undefined,
+        }),
+      ])
+    : null;
+
   const backHref = `/children/${profile.id}?tab=journey${
     activeCategory ? `&category=${activeCategory.key}` : ""
   }`;
@@ -159,6 +181,7 @@ export default async function ChildProfilePage({
           <span className="bg-secondary text-secondary-foreground inline-block rounded-full px-2 py-0.5 text-xs">
             {strings.children.stage[profile.stage]}
           </span>
+          {medicalAlerts ? <MedicalAlertBanner text={medicalAlerts} /> : null}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Button asChild variant="outline" className="h-11">
@@ -196,7 +219,15 @@ export default async function ChildProfilePage({
       </nav>
 
       <section className="pt-4">
-        {isAcademics ? (
+        {isHealth && healthData ? (
+          <HealthTab
+            childId={profile.id}
+            profile={healthData[0]}
+            entries={healthData[1].rows}
+            hasMore={healthData[1].hasMore}
+            canWrite={can(user, "health.write")}
+          />
+        ) : isAcademics ? (
           <AcademicsTab years={assessmentYears} concerns={concerns} />
         ) : isAdmission ? (
           admission ? (

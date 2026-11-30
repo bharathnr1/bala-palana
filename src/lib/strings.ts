@@ -512,6 +512,25 @@ export const strings = {
       }.`,
   },
 
+  health: {
+    medicalAlerts: "Medical alerts",
+    bloodGroup: "Blood group",
+    allergies: "Allergies",
+    conditions: "Conditions",
+    emergencyNotes: "Emergency notes",
+    updated: (name: string, at: string) => `Last updated by ${name} on ${at}`,
+    neverUpdated: "No health details recorded yet.",
+    save: "Save health details",
+    saving: "Saving…",
+    saved: "Health details saved.",
+    entriesTitle: "Health notes",
+    noEntries: "No health notes yet.",
+    noValue: "Not recorded",
+    errors: {
+      childMissing: "That child no longer exists.",
+    },
+  },
+
   academics: {
     title: "Academics",
     pick: "Choose a year, grade, term and subject, then enter the marks.",
