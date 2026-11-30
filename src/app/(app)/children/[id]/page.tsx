@@ -8,6 +8,7 @@ import { MedicalAlertBanner } from "@/components/medical-alert-banner";
 import { Button } from "@/components/ui/button";
 import { AcademicsTab } from "@/features/academics/academics-tab";
 import { AdmissionTab } from "@/features/admissions/admission-tab";
+import { DocumentsTab } from "@/features/documents/documents-tab";
 import { EntrySheet } from "@/features/entries/entry-sheet";
 import { HealthTab } from "@/features/health/health-tab";
 import { JourneyTimeline } from "@/features/entries/journey-timeline";
@@ -26,6 +27,7 @@ import { childDutyCounts, childDutyHistory, childResponsibilities } from "@/serv
 import { entryCategories } from "@/server/entries/lookups";
 import { getEntryWithThread, listEntriesForChild } from "@/server/entries/queries";
 import { listChildTimeline } from "@/server/entries/timeline";
+import { documentKinds, getChildPhotoUrl, listChildDocuments } from "@/server/documents/queries";
 import { getHealthProfile, getMedicalAlerts } from "@/server/health/queries";
 import { preferences } from "@/server/settings/queries";
 
@@ -75,6 +77,7 @@ export default async function ChildProfilePage({
   // Safety-critical and visible to every adult (D13); the query selects this
   // field alone, so the rest of the profile never reaches a teacher.
   const medicalAlerts = await getMedicalAlerts(user, profile.id);
+  const photoUrl = await getChildPhotoUrl(user, profile.id);
 
   const tabs = TABS.filter((entry) => can(user, entry.action));
   const requested = first(tab);
@@ -135,19 +138,26 @@ export default async function ChildProfilePage({
   const isAdmission = active?.key === "admission";
   const admission = isAdmission ? await getAdmissionForChild(user, id) : null;
 
+  // One `before` cursor serves the Health and Documents lists (M6-01, M6-02).
+  const beforeRaw = first(beforeParam);
+  const parsedBefore = beforeRaw ? new Date(beforeRaw) : undefined;
+  const before = parsedBefore && !Number.isNaN(parsedBefore.getTime()) ? parsedBefore : undefined;
+
   // The Health tab (M6-01): the full profile and the child's health notes,
   // both behind `restricted.read`.
   const isHealth = active?.key === "health";
-  const beforeRaw = first(beforeParam);
-  const before = beforeRaw ? new Date(beforeRaw) : undefined;
   const healthData = isHealth
     ? await Promise.all([
         getHealthProfile(user, id),
-        listEntriesForChild(user, id, {
-          categoryKey: "health",
-          before: before && !Number.isNaN(before.getTime()) ? before : undefined,
-        }),
+        listEntriesForChild(user, id, { categoryKey: "health", before }),
       ])
+    : null;
+
+  // The Documents tab (M6-02): the list already drops restricted rows the
+  // reader may not see; the kind list drops the kinds they may not upload.
+  const isDocuments = active?.key === "documents";
+  const documentsData = isDocuments
+    ? await Promise.all([listChildDocuments(user, id, { before }), documentKinds(user)])
     : null;
 
   // The sheet returns to the tab it was opened from; the Journey tab keeps its
@@ -174,7 +184,7 @@ export default async function ChildProfilePage({
       <RememberView id={profile.id} name={profile.fullName} />
 
       <header className="mb-6 flex flex-wrap items-start gap-4 sm:flex-nowrap">
-        <ChildAvatar name={profile.fullName} className="size-16 text-xl" />
+        <ChildAvatar name={profile.fullName} photoUrl={photoUrl} className="size-16 text-xl" />
         <div className="min-w-0 flex-1 space-y-1">
           <h1 className="text-2xl font-semibold">{profile.fullName}</h1>
           <p className="text-muted-foreground text-sm">
@@ -222,7 +232,17 @@ export default async function ChildProfilePage({
       </nav>
 
       <section className="pt-4">
-        {isHealth && healthData ? (
+        {isDocuments && documentsData ? (
+          <DocumentsTab
+            childId={profile.id}
+            documents={documentsData[0].rows}
+            hasMore={documentsData[0].hasMore}
+            kinds={documentsData[1]}
+            canUpload={can(user, "document.upload")}
+            canSetPhoto={can(user, "child.write")}
+            canDelete={can(user, "child.write")}
+          />
+        ) : isHealth && healthData ? (
           <HealthTab
             childId={profile.id}
             profile={healthData[0]}

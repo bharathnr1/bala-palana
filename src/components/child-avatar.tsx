@@ -3,18 +3,33 @@ import { cn } from "@/lib/utils";
 
 /**
  * A child's round avatar with an initials fallback (04-ui-spec § Look and
- * feel). Photos arrive with M6-02; the photo column is already on `child`.
+ * feel). `photoUrl` is a short-lived signed link minted by the caller (M6-02).
  */
-export function ChildAvatar({ name, className }: { name: string; className?: string }) {
+export function ChildAvatar({
+  name,
+  photoUrl,
+  className,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  className?: string;
+}) {
   return (
     <span
       aria-hidden
       className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground",
+        "bg-secondary text-secondary-foreground flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-semibold",
         className,
       )}
     >
-      {initialsOf(name)}
+      {photoUrl ? (
+        // Signed Supabase URLs carry their own host, so the optimizer cannot
+        // cache them; a plain img is the right tool here.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photoUrl} alt="" className="size-full object-cover" />
+      ) : (
+        initialsOf(name)
+      )}
     </span>
   );
 }
