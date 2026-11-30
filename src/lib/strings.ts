@@ -193,7 +193,7 @@ export const strings = {
     tabEmpty: {
       journey: "The journey timeline arrives with M2-03.",
       academics: "Assessments arrive with M4-03.",
-      skills: "Skills and achievements arrive with M6-04.",
+      skills: "No skills or achievements recorded yet.",
       responsibilities: "Responsibilities and duties arrive with M3-05.",
       health: "No health details recorded yet.",
       family: "No family details recorded yet.",
@@ -510,6 +510,18 @@ export const strings = {
       `Copied ${teams} ${teams === 1 ? "team" : "teams"} and ${members} ${
         members === 1 ? "child" : "children"
       }.`,
+  },
+
+  skills: {
+    title: "Skills",
+    noSkills: "No skills recorded yet.",
+    entries: (count: number) => (count === 1 ? "1 entry" : `${count} entries`),
+    achievementsTitle: "Achievements",
+    noAchievements: "No achievements recorded yet.",
+    certificate: "View certificate",
+    openInJourney: "Open in Journey",
+    noEvent: "Achievement",
+    showEarlier: "Show earlier",
   },
 
   family: {
