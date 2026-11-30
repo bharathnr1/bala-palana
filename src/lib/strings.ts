@@ -195,7 +195,7 @@ export const strings = {
       academics: "Assessments arrive with M4-03.",
       skills: "Skills and achievements arrive with M6-04.",
       responsibilities: "Responsibilities and duties arrive with M3-05.",
-      health: "The health tab arrives with M6-01.",
+      health: "No health details recorded yet.",
       family: "The family tab arrives with M6-03.",
       documents: "Documents arrive with M6-02.",
       fees: "Fees arrive with M7-02.",
@@ -510,6 +510,25 @@ export const strings = {
       `Copied ${teams} ${teams === 1 ? "team" : "teams"} and ${members} ${
         members === 1 ? "child" : "children"
       }.`,
+  },
+
+  health: {
+    medicalAlerts: "Medical alerts",
+    bloodGroup: "Blood group",
+    allergies: "Allergies",
+    conditions: "Conditions",
+    emergencyNotes: "Emergency notes",
+    updated: (name: string, at: string) => `Last updated by ${name} on ${at}`,
+    neverUpdated: "No health details recorded yet.",
+    save: "Save health details",
+    saving: "Saving…",
+    saved: "Health details saved.",
+    entriesTitle: "Health notes",
+    noEntries: "No health notes yet.",
+    noValue: "Not recorded",
+    errors: {
+      childMissing: "That child no longer exists.",
+    },
   },
 
   academics: {
