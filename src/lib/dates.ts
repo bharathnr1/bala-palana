@@ -42,6 +42,11 @@ export function formatDateTimeIST(value: Date): string {
   return format(new TZDate(value, TIME_ZONE), "d MMM yyyy, HH:mm");
 }
 
+/** A stored instant's calendar day as staff read it in IST: `24 Nov 2026`. */
+export function formatDateIST(value: Date): string {
+  return format(new TZDate(value, TIME_ZONE), DATE_FORMAT);
+}
+
 /**
  * Calendar days from `fromISO` to `toISO` (positive when `toISO` is later).
  * Used for "2 days overdue" and "in 3 days".

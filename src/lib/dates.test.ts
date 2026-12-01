@@ -4,6 +4,7 @@ import {
   addDaysISO,
   daysBetween,
   formatDate,
+  formatDateIST,
   formatDateOrDash,
   isOverdue,
   parseISODate,
@@ -15,6 +16,11 @@ describe("dates", () => {
   it("formats a date the way staff read it", () => {
     expect(formatDate("2026-11-24")).toBe("24 Nov 2026");
     expect(formatDateOrDash(null)).toBe("—");
+  });
+
+  it("formats the IST calendar day of a stored instant", () => {
+    // 20:00 UTC is already the next day in IST.
+    expect(formatDateIST(new Date("2026-11-24T20:00:00Z"))).toBe("25 Nov 2026");
   });
 
   it("treats an ISO date as midnight in India", () => {

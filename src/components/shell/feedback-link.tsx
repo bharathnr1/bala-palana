@@ -240,7 +240,7 @@ export function FeedbackRecorder() {
         type="button"
         onClick={openRecorder}
         aria-label={strings.feedback.record.open}
-        className="bg-primary text-primary-foreground hover:bg-primary/90 fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex size-12 items-center justify-center rounded-full shadow-lg md:right-6 md:bottom-6"
+        className="bg-primary text-primary-foreground hover:bg-primary/90 fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex size-12 items-center justify-center rounded-full shadow-lg md:right-6 md:bottom-6 print:hidden"
       >
         <Mic className="size-5" aria-hidden />
       </button>

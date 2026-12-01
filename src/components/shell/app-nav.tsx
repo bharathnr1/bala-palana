@@ -33,7 +33,7 @@ export function SidebarNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
 
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border md:flex print:hidden">
       <div className="px-4 py-5">
         <Link href="/" className="text-lg font-semibold">
           {strings.appName}
@@ -148,7 +148,7 @@ export function MobileNav({ items }: { items: NavItem[] }) {
 
       <nav
         aria-label={strings.nav.primaryNav}
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden print:hidden"
       >
         {/* auto-cols-fr keeps the bar even when a role has fewer primary items. */}
         <ul className="grid grid-flow-col auto-cols-fr">

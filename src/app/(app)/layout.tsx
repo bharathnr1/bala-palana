@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       <a
         href="#main-content"
-        className="bg-primary text-primary-foreground sr-only rounded-lg px-4 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+        className="bg-primary text-primary-foreground sr-only rounded-lg px-4 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 print:hidden"
       >
         {strings.nav.skipToContent}
       </a>
@@ -36,7 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AppHeader user={user} />
         <main
           id="main-content"
-          className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pb-10"
+          className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pb-10 print:max-w-none print:p-0"
         >
           {children}
         </main>

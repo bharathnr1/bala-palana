@@ -14,7 +14,8 @@ import "dotenv/config";
 import { fakerEN_IN as faker } from "@faker-js/faker";
 import { sql } from "drizzle-orm";
 
-import { academicYearOf } from "../src/lib/academic-year";
+import { academicYearOf, academicYearStart, shiftAcademicYear } from "../src/lib/academic-year";
+import { addDaysISO } from "../src/lib/dates";
 import {
   admission,
   appUser,
@@ -152,6 +153,17 @@ export async function seedDemo(): Promise<SeedSummary> {
     const academicYear = academicYearOf(isoDate(new Date()));
     const gradeKeys = Object.keys(grades).sort();
 
+    // The first students carry two earlier years, so the child journey report
+    // (M8-01) and the charts have a real three-year history to show.
+    const historyYears = [-1, -2].map((by) => shiftAcademicYear(academicYear, by));
+    const gradeLevelOf = (key: string): number => Number(key.replace("grade_", ""));
+    /** The grade a child was in `yearsAgo` years earlier, never below Grade 1. */
+    const gradeKeyFor = (index: number, yearsAgo: number): string =>
+      `grade_${Math.max(
+        1,
+        gradeLevelOf(gradeKeys[index % gradeKeys.length] ?? "grade_1") - yearsAgo,
+      )}`;
+
     const stageOf = (
       index: number,
     ): "student" | "applicant" | "alumna" | "not_admitted" | "withdrawn" => {
@@ -168,7 +180,9 @@ export async function seedDemo(): Promise<SeedSummary> {
           ? isoDate(daysFromToday(-faker.number.int({ min: 300, max: 2900 })))
           : null;
       const leftOn =
-        stage === "alumna" ? isoDate(daysFromToday(-faker.number.int({ min: 30, max: 300 }))) : null;
+        stage === "alumna"
+          ? isoDate(daysFromToday(-faker.number.int({ min: 30, max: 300 })))
+          : null;
 
       return {
         fullName: faker.person.fullName({ sex: "female" }),
@@ -230,29 +244,42 @@ export async function seedDemo(): Promise<SeedSummary> {
 
     await db.insert(childGuardian).values(links);
 
-    // One enrolment per student (and one for an alumna's final year).
-    const enrolmentsToInsert = children.flatMap((row, index) => {
-      const stage = stageOf(index);
-      if (stage === "applicant" || stage === "not_admitted") return [];
+    // One enrolment per student (and one for an alumna's final year), plus the
+    // two earlier years for the first twenty students.
+    const historicalEnrolments = children.slice(0, 20).flatMap((row, index) =>
+      historyYears.map((year, offset) => ({
+        childId: row.id,
+        academicYear: year,
+        gradeId: grades[gradeKeyFor(index, offset + 1)] ?? null,
+        outsideSchool: "Sunrise School",
+      })),
+    );
 
-      const year =
-        stage === "alumna"
-          ? academicYearOf(must(childrenToInsert[index], "child").leftOn ?? isoDate(new Date()))
-          : academicYear;
+    const enrolmentsToInsert = [
+      ...children.flatMap((row, index) => {
+        const stage = stageOf(index);
+        if (stage === "applicant" || stage === "not_admitted") return [];
 
-      return [
-        {
-          childId: row.id,
-          academicYear: year,
-          gradeId: grades[must(gradeKeys[index % gradeKeys.length], "grade key")] ?? null,
-          outsideSchool: faker.helpers.arrayElement([
-            "Sunrise School",
-            "Vidya Mandir",
-            "St. Ann's",
-          ]),
-        },
-      ];
-    });
+        const year =
+          stage === "alumna"
+            ? academicYearOf(must(childrenToInsert[index], "child").leftOn ?? isoDate(new Date()))
+            : academicYear;
+
+        return [
+          {
+            childId: row.id,
+            academicYear: year,
+            gradeId: grades[must(gradeKeys[index % gradeKeys.length], "grade key")] ?? null,
+            outsideSchool: faker.helpers.arrayElement([
+              "Sunrise School",
+              "Vidya Mandir",
+              "St. Ann's",
+            ]),
+          },
+        ];
+      }),
+      ...historicalEnrolments,
+    ];
 
     await db.insert(enrolment).values(enrolmentsToInsert);
 
@@ -321,7 +348,8 @@ export async function seedDemo(): Promise<SeedSummary> {
       entriesToInsert.push({
         childId: row.id,
         categoryId: must(classes.academic, "entry category academic"),
-        subjectId: subjects[faker.helpers.arrayElement(["english", "mathematics", "science"])] ?? null,
+        subjectId:
+          subjects[faker.helpers.arrayElement(["english", "mathematics", "science"])] ?? null,
         note: "Term progress discussed with the class teacher.",
         details: { termId: terms.term_1 ?? null },
         occurredAt,
@@ -343,12 +371,32 @@ export async function seedDemo(): Promise<SeedSummary> {
         });
       }
 
+      // The first twenty students also carry one achievement in each earlier
+      // year, so the journey report groups achievements by year (M8-01).
+      if (index < 20) {
+        historyYears.forEach((year, offset) => {
+          entriesToInsert.push({
+            childId: row.id,
+            categoryId: must(classes.achievement, "entry category achievement"),
+            note: "Awarded at the annual festival.",
+            details: {
+              event: offset === 0 ? "Annual sports meet" : "Annual cultural festival",
+              levelId: levels.school ?? null,
+              resultId: results[faker.helpers.arrayElement(["first", "second", "third"])] ?? null,
+            },
+            occurredAt: new Date(`${addDaysISO(academicYearStart(year), 90)}T10:00:00+05:30`),
+            authorId: author,
+          });
+        });
+      }
+
       if (index % 5 === 0) {
         entriesToInsert.push({
           childId: row.id,
           categoryId: must(classes.skill, "entry category skill"),
           details: {
-            areaId: areas[faker.helpers.arrayElement(["music", "dance", "art", "chanting"])] ?? null,
+            areaId:
+              areas[faker.helpers.arrayElement(["music", "dance", "art", "chanting"])] ?? null,
           },
           note: "Shows real interest and practice.",
           occurredAt,
@@ -361,7 +409,11 @@ export async function seedDemo(): Promise<SeedSummary> {
           childId: row.id,
           categoryId: must(classes.responsibility, "entry category responsibility"),
           details: {
-            title: faker.helpers.arrayElement(["Class monitor", "Pooja assistant", "Library in-charge"]),
+            title: faker.helpers.arrayElement([
+              "Class monitor",
+              "Pooja assistant",
+              "Library in-charge",
+            ]),
             from: isoDate(daysFromToday(-90)),
           },
           occurredAt,
@@ -438,14 +490,30 @@ export async function seedDemo(): Promise<SeedSummary> {
       );
     }
 
-    // Two terms of English and Mathematics for the first sixty children.
-    await db.insert(assessment).values(
-      children.slice(0, 60).flatMap((row, index) =>
+    // Two terms of English and Mathematics for the first sixty children in the
+    // current year, and the same for the first twenty in the two earlier years.
+    const currentAssessments = children.slice(0, 60).flatMap((row, index) =>
+      ["term_1", "term_2"].flatMap((term) =>
+        ["english", "mathematics"].map((subject) => ({
+          childId: row.id,
+          academicYear,
+          gradeId: grades[must(gradeKeys[index % gradeKeys.length], "grade key")] ?? null,
+          termId: terms[term] ?? null,
+          subjectId: subjects[subject] ?? null,
+          marks: String(faker.number.int({ min: 40, max: 98 })),
+          maxMarks: "100",
+          recordedBy: must(authors[0], "author"),
+        })),
+      ),
+    );
+
+    const historicalAssessments = children.slice(0, 20).flatMap((row, index) =>
+      historyYears.flatMap((year, offset) =>
         ["term_1", "term_2"].flatMap((term) =>
           ["english", "mathematics"].map((subject) => ({
             childId: row.id,
-            academicYear,
-            gradeId: grades[must(gradeKeys[index % gradeKeys.length], "grade key")] ?? null,
+            academicYear: year,
+            gradeId: grades[gradeKeyFor(index, offset + 1)] ?? null,
             termId: terms[term] ?? null,
             subjectId: subjects[subject] ?? null,
             marks: String(faker.number.int({ min: 40, max: 98 })),
@@ -455,6 +523,8 @@ export async function seedDemo(): Promise<SeedSummary> {
         ),
       ),
     );
+
+    await db.insert(assessment).values([...currentAssessments, ...historicalAssessments]);
 
     // Admissions in every status, for the children who are not students. Only
     // the roles that can read admissions own them (03-auth-and-access).
