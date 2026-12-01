@@ -203,6 +203,24 @@ export function toCsv(
   return `${[header, ...rows].map((row) => row.map(escape).join(",")).join("\r\n")}\r\n`;
 }
 
+/**
+ * A downloadable CSV response (M4-04, M8-02): attachment, UTF-8, and the same
+ * escaping as every other export. Report routes share this so the headers and
+ * filename never drift apart.
+ */
+export function csvResponse(
+  filename: string,
+  header: readonly string[],
+  rows: readonly (readonly (string | number | null)[])[],
+): Response {
+  return new Response(toCsv(header, rows), {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${filename}"`,
+    },
+  });
+}
+
 /** What an import did: rows written, rows skipped as duplicates, rows read. */
 export type ImportSummary = {
   imported: number;

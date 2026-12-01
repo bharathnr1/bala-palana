@@ -113,6 +113,13 @@
       "when": 1796035000000,
       "tag": "0015_fee_balance",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796122913920,
+      "tag": "0016_yearly_trends",
+      "breakpoints": true
     }
   ]
 }

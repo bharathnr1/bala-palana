@@ -100,3 +100,28 @@ test("the child journey report prints, and restricted rows stay hidden from a te
   await page.goto(`/reports/child/${child.id}`);
   await expect(page.getByText(event)).toBeVisible();
 });
+
+test("every report has filters, a table, a CSV export and print", async ({ page }) => {
+  await signIn(page, "Demo Admin");
+
+  const reports = [
+    { path: "/reports/trends", heading: "Trends", filter: "Years shown" },
+    { path: "/reports/achievements", heading: "Achievements and participation", filter: "Level" },
+    { path: "/reports/admissions", heading: "Admissions funnel", filter: "Source" },
+  ];
+
+  for (const report of reports) {
+    await page.goto(report.path);
+
+    await expect(page.getByRole("heading", { level: 1, name: report.heading })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: report.filter })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
+    await expect(page.getByRole("table").first()).toBeVisible();
+
+    // The CSV route answers with a download, not a page.
+    const response = await page.request.get(`${report.path}/export`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("text/csv");
+  }
+});
+
