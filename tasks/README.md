@@ -82,13 +82,13 @@ M0-01 → M0-03 → M0-04 → M0-06 → M0-07 → M0-08 → M2-02 → M2-04 → 
 | M5-04 | E2E | QA | M5-02, M5-03 | done |
 | **M6** | **Health, documents, family, achievements** ([M6.md](M6.md)) | | | |
 | M6-01 | Health | Feature A | M2-01 | done |
-| M6-02 | Documents | Feature B | M1-01 | todo |
-| M6-03 | Family and education history | Feature A | M0-08 | todo |
-| M6-04 | Skills and achievements | Feature B | M2-02, M6-02 | todo |
-| M6-05 | Role and privacy tests | QA | M6-01, M6-02 | todo |
+| M6-02 | Documents | Feature B | M1-01 | done |
+| M6-03 | Family and education history | Feature A | M0-08 | done |
+| M6-04 | Skills and achievements | Feature B | M2-02, M6-02 | done |
+| M6-05 | Role and privacy tests | QA | M6-01, M6-02 | review (PR #58) |
 | **M7** | **Fees** ([M7.md](M7.md)) | | | |
-| M7-01 | Fees domain | Feature A | M0-04 | todo |
-| M7-02 | Fees UI | Feature A | M7-01, M6-02 | todo |
+| M7-01 | Fees domain | Feature A | M0-04 | done |
+| M7-02 | Fees UI | Feature A | M7-01, M6-02 | done |
 | **M8** | **Reports, alumni, pilot** ([M8.md](M8.md)) | | | |
 | M8-01 | Child journey report | Feature A | M2-03, M4-03, M6-04 | todo |
 | M8-02 | Remaining reports | Feature B | M3-02, M5-01, M6-04 | todo |
