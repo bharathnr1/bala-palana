@@ -125,3 +125,16 @@ test("every report has filters, a table, a CSV export and print", async ({ page 
   }
 });
 
+test("only the admin can export every table as a zip", async ({ page }) => {
+  await signIn(page, "Demo Admin");
+
+  const archive = await page.request.get("/settings/export");
+  expect(archive.status()).toBe(200);
+  expect(archive.headers()["content-type"]).toContain("application/zip");
+  // ZIP files start with "PK".
+  expect((await archive.body()).subarray(0, 2).toString()).toBe("PK");
+
+  await signOut(page);
+  await signIn(page, "Demo Teacher");
+  expect((await page.request.get("/settings/export")).status()).toBe(403);
+});

@@ -984,6 +984,8 @@ export const strings = {
   },
 
   settings: {
+    exportAll: "Export all data",
+    exportAllHint: "Every table as CSV in one zip.",
     tabs: {
       users: "Users",
       lists: "Lists",
