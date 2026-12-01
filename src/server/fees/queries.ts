@@ -125,6 +125,19 @@ export async function listChildFees(
   };
 }
 
+export type PaymentModeOption = { key: string; label: string };
+
+/** The payment modes the form offers (D7: keys to the server, never labels). */
+export async function paymentModes(user: SessionUser): Promise<PaymentModeOption[]> {
+  assertCan(user, "fee.read");
+
+  return getDb()
+    .select({ key: lookup.key, label: lookup.label })
+    .from(lookup)
+    .where(and(eq(lookup.kind, "payment_mode"), eq(lookup.active, true)))
+    .orderBy(asc(lookup.sort), asc(lookup.label));
+}
+
 export type PendingDue = {
   feeId: string;
   childId: string;
