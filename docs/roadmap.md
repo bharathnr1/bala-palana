@@ -2,7 +2,7 @@
 
 Milestones are **release order**: each ends with a production deploy, a release tag ([releases.md](releases.md)) and a round of voice-note feedback from the gurukula. Task-level detail, dependencies and status live in [tasks/](../tasks/README.md). Agents may work ahead on any task whose dependencies are done.
 
-Released so far: **M0** as [`bala-palana-0.1`](releases.md#releases) on 2026-11-25, **M1** as [`bala-palana-0.2`](releases.md#releases) on 2026-11-26, **M2** as [`bala-palana-0.3`](releases.md#releases) on 2026-11-26, **M3** as [`bala-palana-0.4`](releases.md#releases) on 2026-11-27 and **M4** as [`bala-palana-0.5`](releases.md#releases) on 2026-11-27.
+Released so far: **M0** as [`bala-palana-0.1`](releases.md#releases) on 2026-11-25, **M1** as [`bala-palana-0.2`](releases.md#releases) on 2026-11-26, **M2** as [`bala-palana-0.3`](releases.md#releases) on 2026-11-26, **M3** as [`bala-palana-0.4`](releases.md#releases) on 2026-11-27, **M4** as [`bala-palana-0.5`](releases.md#releases) on 2026-11-27, **M5** as [`bala-palana-0.6`](releases.md#releases) on 2026-11-28 and **M6–M7** as [`bala-palana-0.7`](releases.md#releases) on 2026-12-01.
 
 | # | Milestone | Goal / exit criteria | Target |
 |---|---|---|---|

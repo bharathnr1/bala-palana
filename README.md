@@ -4,7 +4,7 @@ _Bāla_ (child) + _Pālana_ (care, upbringing).
 
 A child-journey tracking system for a gurukula. It keeps one lifelong record per child, from admission enquiry through her Gurukula years to alumni life. That record covers academics, health, skills, achievements, responsibilities and duty rotation, observations and follow-ups, and fees. Teachers use it from their phones; coordinators and trustees use it for reports.
 
-**Status:** v0.6 (M5) released — sign-in and permissions, the full schema, children, settings, CSV import, voice-note feedback, the quick observation screen, the journey timeline, entry sheets with follow-ups, home follow-ups, needs attention, duty cycles and the duty board, academics, and admissions: an enquiry board with stage tabs on a phone and kanban columns on desktop, card history and actions, and one-step conversion of an applicant to a student with consent, joining date and grade. Live at <https://bala-palana.vercel.app>. See the [task board](tasks/README.md) for what is next.
+**Status:** v0.7 (M6–M7) released — sign-in and permissions, the full schema, children, settings, CSV import, voice-note feedback, the quick observation screen, the journey timeline, entry sheets with follow-ups, home follow-ups, needs attention, duty cycles and the duty board, academics, admissions, and the rest of the child profile: health (medical alerts for every adult, full records for coordinators and above), documents through private signed links, family and education history, skills and achievements, and fees with dues, payments and a pending-dues screen. Live at <https://bala-palana.vercel.app>. See the [task board](tasks/README.md) for what is next.
 
 ## Docs
 
