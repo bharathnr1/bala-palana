@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { ListsPanel } from "@/features/settings/lists-panel";
 import { PreferencesForm } from "@/features/settings/preferences-form";
 import { UsersPanel, type SettingsUserRow } from "@/features/settings/users-panel";
@@ -40,10 +41,19 @@ export default async function SettingsPage({
 
   return (
     <>
-      <PageHeader title={strings.nav.settings} />
+      <PageHeader
+        title={strings.nav.settings}
+        actions={
+          <Button asChild variant="outline" className="h-11">
+            <a href="/settings/export" download>
+              {strings.settings.exportAll}
+            </a>
+          </Button>
+        }
+      />
 
       <nav aria-label={strings.nav.settings}>
-        <ul className="mb-6 flex gap-1 border-b border-border">
+        <ul className="border-border mb-6 flex gap-1 border-b">
           {TABS.map((entry) => {
             const isActive = entry === tab;
             return (
@@ -53,8 +63,8 @@ export default async function SettingsPage({
                   aria-current={isActive ? "page" : undefined}
                   className={
                     isActive
-                      ? "-mb-px block border-b-2 border-primary px-3 py-3 text-sm font-medium"
-                      : "block px-3 py-3 text-sm text-muted-foreground hover:text-foreground"
+                      ? "border-primary -mb-px block border-b-2 px-3 py-3 text-sm font-medium"
+                      : "text-muted-foreground hover:text-foreground block px-3 py-3 text-sm"
                   }
                 >
                   {strings.settings.tabs[entry]}
@@ -81,7 +91,9 @@ async function UsersTab() {
     email: row.email,
     role: row.role,
     active: row.active,
-    lastSeenLabel: row.lastSeenAt ? formatDateTimeIST(row.lastSeenAt) : strings.settings.users.never,
+    lastSeenLabel: row.lastSeenAt
+      ? formatDateTimeIST(row.lastSeenAt)
+      : strings.settings.users.never,
   }));
 
   return <UsersPanel users={rows} />;

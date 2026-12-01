@@ -23,7 +23,7 @@ const SELECT = "h-11 w-full rounded-lg border border-input bg-background px-2";
 /**
  * Grade / group summary (M4-04, design § 7): per-subject averages by term,
  * with a chart, the table behind it and a CSV download that takes the same
- * filters. The generic exporter arrives in M8-03.
+ * filters through the shared exporter (M8-03).
  */
 export default async function GradeSummaryPage({
   searchParams,
