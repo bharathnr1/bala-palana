@@ -25,9 +25,11 @@ import {
   enrolment,
   entry,
   entryTag,
+  fee,
   guardian,
   healthProfile,
   lookup,
+  payment,
   team,
   teamMember,
 } from "../src/server/db/schema";
@@ -45,6 +47,8 @@ export type SeedSummary = {
   enrolments: number;
   entries: number;
   cycles: number;
+  fees: number;
+  payments: number;
 };
 
 type Kind = Record<string, string>;
@@ -102,6 +106,8 @@ export async function seedDemo(): Promise<SeedSummary> {
         enrolments: 0,
         entries: 0,
         cycles: 0,
+        fees: 0,
+        payments: 0,
       };
     }
 
@@ -124,6 +130,7 @@ export async function seedDemo(): Promise<SeedSummary> {
     const sources = kindOf("admission_source");
     const statuses = kindOf("admission_status");
     const contactModes = kindOf("alumni_contact_mode");
+    const paymentModes = kindOf("payment_mode");
 
     const users = await db
       .insert(appUser)
@@ -498,6 +505,45 @@ export async function seedDemo(): Promise<SeedSummary> {
       })),
     );
 
+    // Fees for the first forty students: some paid in full, some part-paid,
+    // some still open, a few already past due (D11).
+    const adminId = must(byRole.get("admin"), "admin");
+    const feeRows = await db
+      .insert(fee)
+      .values(
+        children.slice(0, 40).map((row, index) => ({
+          childId: row.id,
+          academicYear,
+          description: index % 2 === 0 ? "Term 1 school fees" : "Annual activity fees",
+          amountDuePaise: [150000, 200000, 250000][index % 3],
+          dueOn: isoDate(
+            daysFromToday(
+              index % 4 === 0
+                ? -faker.number.int({ min: 5, max: 40 })
+                : faker.number.int({ min: 5, max: 60 }),
+            ),
+          ),
+          createdBy: adminId,
+        })),
+      )
+      .returning({ id: fee.id, amountDuePaise: fee.amountDuePaise });
+
+    const paymentsToInsert = feeRows.flatMap((row, index) => {
+      if (index % 5 === 0) return [];
+      return [
+        {
+          feeId: row.id,
+          amountPaise: index % 3 === 0 ? Math.floor(row.amountDuePaise / 2) : row.amountDuePaise,
+          paidOn: isoDate(daysFromToday(-faker.number.int({ min: 1, max: 90 }))),
+          modeId: paymentModes[faker.helpers.arrayElement(Object.keys(paymentModes))] ?? null,
+          reference:
+            index % 4 === 0 ? `UPI-${faker.number.int({ min: 100000, max: 999999 })}` : null,
+          recordedBy: adminId,
+        },
+      ];
+    });
+    if (paymentsToInsert.length > 0) await db.insert(payment).values(paymentsToInsert);
+
     return {
       skipped: false,
       users: users.length,
@@ -506,6 +552,8 @@ export async function seedDemo(): Promise<SeedSummary> {
       enrolments: enrolmentsToInsert.length,
       entries: entriesToInsert.length,
       cycles: cycleRows.length,
+      fees: feeRows.length,
+      payments: paymentsToInsert.length,
     };
   } finally {
     await close();
@@ -523,7 +571,8 @@ if (isCli) {
         console.log(
           `seed:demo — ${summary.users} users, ${summary.children} children, ` +
             `${summary.guardians} guardians, ${summary.enrolments} enrolments, ` +
-            `${summary.entries} entries, ${summary.cycles} cycles`,
+            `${summary.entries} entries, ${summary.cycles} cycles, ` +
+            `${summary.fees} fees, ${summary.payments} payments`,
         );
       }
     })

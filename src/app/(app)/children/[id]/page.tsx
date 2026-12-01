@@ -11,6 +11,7 @@ import { AdmissionTab } from "@/features/admissions/admission-tab";
 import { DocumentsTab } from "@/features/documents/documents-tab";
 import { EntrySheet } from "@/features/entries/entry-sheet";
 import { FamilyTab } from "@/features/family/family-tab";
+import { FeesTab } from "@/features/fees/fees-tab";
 import { HealthTab } from "@/features/health/health-tab";
 import { JourneyTimeline } from "@/features/entries/journey-timeline";
 import { ResponsibilitiesPanel } from "@/features/duties/responsibilities-panel";
@@ -31,6 +32,7 @@ import { getEntryWithThread, listEntriesForChild } from "@/server/entries/querie
 import { listChildTimeline } from "@/server/entries/timeline";
 import { documentKinds, getChildPhotoUrl, listChildDocuments } from "@/server/documents/queries";
 import { getFamily } from "@/server/family/queries";
+import { listChildFees, paymentModes } from "@/server/fees/queries";
 import { getHealthProfile, getMedicalAlerts } from "@/server/health/queries";
 import { listAchievements, skillAreas } from "@/server/skills/queries";
 import { preferences } from "@/server/settings/queries";
@@ -176,6 +178,13 @@ export default async function ChildProfilePage({
     ? await Promise.all([skillAreas(user, id), listAchievements(user, id, { before })])
     : null;
 
+  // The Fees tab (M7-02): dues, payments and the balance for each year; the
+  // form defaults to the current academic year.
+  const isFees = active?.key === "fees";
+  const feesData = isFees
+    ? await Promise.all([listChildFees(user, id), paymentModes(user), currentAcademicYear()])
+    : null;
+
   // The sheet returns to the tab it was opened from; the Journey tab keeps its
   // category chip, the Health tab its notes (M6-01).
   const backTab = active?.key ?? "journey";
@@ -279,6 +288,15 @@ export default async function ChildProfilePage({
             skills={skillsData[0]}
             achievements={skillsData[1].rows}
             hasMore={skillsData[1].hasMore}
+          />
+        ) : isFees && feesData ? (
+          <FeesTab
+            childId={profile.id}
+            fees={feesData[0].fees}
+            totals={feesData[0].totals}
+            modes={feesData[1]}
+            academicYear={feesData[2]}
+            canWrite={can(user, "fee.write")}
           />
         ) : isAcademics ? (
           <AcademicsTab years={assessmentYears} concerns={concerns} />
