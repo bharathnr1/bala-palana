@@ -1,5 +1,6 @@
 import {
   bigint,
+  boolean,
   date,
   integer,
   numeric,
@@ -106,6 +107,23 @@ export const vAdmissionsFunnel = pgView("v_admissions_funnel", {
   followUpsDue: integer("follow_ups_due").notNull(),
   // The stage order the board renders in; not shown.
   sort: integer("sort").notNull(),
+  statusKey: text("status_key").notNull(),
+  terminal: boolean("terminal").notNull(),
+}).existing();
+
+/**
+ * Year-on-year counts for the Trends report (M8-02, design § 7): one row per
+ * academic year. Only staff-visible achievements feed it, so every reader
+ * sees the same aggregates (D13).
+ */
+export const vYearlyTrends = pgView("v_yearly_trends", {
+  academicYear: text("academic_year").notNull(),
+  assessments: integer("assessments").notNull(),
+  assessmentAvgPct: numeric("assessment_avg_pct", { precision: 5, scale: 1 }),
+  concerns: integer("concerns").notNull(),
+  concernsClosed: integer("concerns_closed").notNull(),
+  achievements: integer("achievements").notNull(),
+  dutyCycles: integer("duty_cycles").notNull(),
 }).existing();
 
 /**
