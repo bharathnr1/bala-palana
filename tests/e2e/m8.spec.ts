@@ -1,0 +1,102 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+
+/**
+ * The M8-01 happy path against the seeded demo database: a child with three
+ * years of data opens as a report, the teacher sees it without restricted
+ * rows, the admin sees the restricted achievement, and print media hides the
+ * app chrome.
+ */
+
+async function signIn(page: Page, name: string): Promise<void> {
+  await page.goto("/login");
+  await page.getByRole("button", { name: new RegExp(name) }).click();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+async function signOut(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+}
+
+async function withDb<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is required for the M8 E2E");
+
+  const sql = postgres(url, { prepare: false, max: 1 });
+  try {
+    return await fn(sql);
+  } finally {
+    await sql.end();
+  }
+}
+
+/** A seeded student with three enrolments, i.e. three years of history. */
+async function childWithHistory(): Promise<{ id: string; fullName: string }> {
+  return withDb(async (sql) => {
+    const rows = await sql`
+      select c.id, c.full_name
+      from child c
+      join enrolment e on e.child_id = c.id
+      group by c.id, c.full_name
+      having count(*) >= 3
+      order by c.id
+      limit 1`;
+    const row = rows[0] as { id: string; full_name: string } | undefined;
+    if (!row) throw new Error("No demo child with three enrolments; run seed:demo");
+    return { id: row.id, fullName: row.full_name };
+  });
+}
+
+/** One restricted achievement so the role check has something to hide. */
+async function insertRestrictedAchievement(childId: string, event: string): Promise<void> {
+  await withDb(async (sql) => {
+    const authors = await sql`select id from app_user where email = 'teacher@example.com' limit 1`;
+    const author = authors[0] as { id: string } | undefined;
+    if (!author) throw new Error("Missing demo teacher; run seed:demo");
+
+    const categories =
+      await sql`select id from lookup where kind = 'entry_category' and key = 'achievement' limit 1`;
+    const category = categories[0] as { id: string } | undefined;
+    if (!category) throw new Error("Missing achievement category");
+
+    const id = randomUUID();
+    await sql`
+      insert into entry (id, child_id, category_id, details, visibility, author_id)
+      values (${id}, ${childId}, ${category.id},
+        ${sql.json({ event })}, 'restricted', ${author.id})`;
+  });
+}
+
+test("the child journey report prints, and restricted rows stay hidden from a teacher", async ({
+  page,
+}) => {
+  const child = await childWithHistory();
+  const event = `Restricted journey prize ${randomUUID()}`;
+  await insertRestrictedAchievement(child.id, event);
+
+  await signIn(page, "Demo Teacher");
+  await page.goto(`/children/${child.id}`);
+  await page.getByRole("link", { name: "Journey report" }).click();
+
+  await expect(page.getByRole("heading", { name: "Child journey" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Academic year/ }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: child.fullName })).toBeVisible();
+  await expect(page.getByText(event)).toHaveCount(0);
+
+  // The print stylesheet hides the app chrome and keeps the report.
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("banner")).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Child journey" })).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1, name: child.fullName })).toBeVisible();
+
+  // The admin, who can read restricted data, does see the achievement.
+  await page.emulateMedia({ media: "screen" });
+  await signOut(page);
+  await signIn(page, "Demo Admin");
+  await page.goto(`/reports/child/${child.id}`);
+  await expect(page.getByText(event)).toBeVisible();
+});

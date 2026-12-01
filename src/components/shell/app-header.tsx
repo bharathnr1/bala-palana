@@ -11,7 +11,7 @@ import type { SessionUser } from "@/server/auth/session";
 /** The signed-in header: who you are, the theme switch, account settings, sign out. */
 export function AppHeader({ user }: { user: SessionUser }) {
   return (
-    <header className="border-border bg-background/95 sticky top-0 z-10 flex items-center gap-3 border-b px-4 py-2 backdrop-blur md:px-8">
+    <header className="border-border bg-background/95 sticky top-0 z-10 flex items-center gap-3 border-b px-4 py-2 backdrop-blur md:px-8 print:hidden">
       <Link href="/" className="text-lg font-semibold md:hidden">
         {strings.appName}
       </Link>

@@ -225,6 +225,9 @@ export default async function ChildProfilePage({
           <Button asChild variant="outline" className="h-11">
             <Link href={`/observe?child=${profile.id}`}>{strings.children.observe}</Link>
           </Button>
+          <Button asChild variant="outline" className="h-11">
+            <Link href={`/reports/child/${profile.id}`}>{strings.reports.childJourney.open}</Link>
+          </Button>
           {can(user, "child.write") ? (
             <Button asChild className="h-11">
               <Link href={`/children/${profile.id}/edit`}>{strings.children.edit}</Link>

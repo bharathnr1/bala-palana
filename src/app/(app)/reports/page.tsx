@@ -21,6 +21,17 @@ export default async function ReportsPage() {
       <ul className="space-y-2">
         <li>
           <Link
+            href="/reports/child"
+            className="border-border hover:bg-muted block rounded-xl border p-4"
+          >
+            <span className="block font-medium">{strings.reports.childJourney.title}</span>
+            <span className="text-muted-foreground block text-sm">
+              {strings.reports.childJourney.hint}
+            </span>
+          </Link>
+        </li>
+        <li>
+          <Link
             href="/reports/grade-summary"
             className="border-border hover:bg-muted block rounded-xl border p-4"
           >
