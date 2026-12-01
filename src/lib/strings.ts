@@ -790,6 +790,20 @@ export const strings = {
     },
   },
 
+  fees: {
+    errors: {
+      amount: "Enter an amount greater than zero, in rupees.",
+      date: "Use the date format YYYY-MM-DD.",
+      year: "Use the academic year format YYYY-YY.",
+      description: "Enter what the fee is for.",
+      childMissing: "That child does not exist.",
+      feeMissing: "That fee does not exist.",
+      paymentMissing: "That payment does not exist.",
+      modeUnknown: "Choose a valid payment mode.",
+      receiptUnknown: "That receipt is not a document of this child.",
+    },
+  },
+
   reports: {
     title: "Reports",
     filters: {

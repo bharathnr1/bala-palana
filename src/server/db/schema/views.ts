@@ -1,4 +1,13 @@
-import { date, integer, numeric, pgView, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  date,
+  integer,
+  numeric,
+  pgView,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import { entryStatus, visibility } from "./enums";
 
@@ -97,4 +106,21 @@ export const vAdmissionsFunnel = pgView("v_admissions_funnel", {
   followUpsDue: integer("follow_ups_due").notNull(),
   // The stage order the board renders in; not shown.
   sort: integer("sort").notNull(),
+}).existing();
+
+/**
+ * One live fee with its paid and outstanding amounts in paise (M7-01, D11,
+ * D27). Soft-deleted fees and payments are already excluded, so a query only
+ * has to filter on the balance.
+ */
+export const vFeeBalance = pgView("v_fee_balance", {
+  feeId: uuid("fee_id").notNull(),
+  childId: uuid("child_id").notNull(),
+  childName: text("child_name").notNull(),
+  academicYear: text("academic_year").notNull(),
+  description: text("description").notNull(),
+  amountDuePaise: bigint("amount_due_paise", { mode: "number" }).notNull(),
+  dueOn: date("due_on"),
+  paidPaise: bigint("paid_paise", { mode: "number" }).notNull(),
+  balancePaise: bigint("balance_paise", { mode: "number" }).notNull(),
 }).existing();
