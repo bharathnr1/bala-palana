@@ -85,7 +85,7 @@ M0-01 → M0-03 → M0-04 → M0-06 → M0-07 → M0-08 → M2-02 → M2-04 → 
 | M6-02 | Documents | Feature B | M1-01 | done |
 | M6-03 | Family and education history | Feature A | M0-08 | done |
 | M6-04 | Skills and achievements | Feature B | M2-02, M6-02 | done |
-| M6-05 | Role and privacy tests | QA | M6-01, M6-02 | review (PR #58) |
+| M6-05 | Role and privacy tests | QA | M6-01, M6-02 | done |
 | **M7** | **Fees** ([M7.md](M7.md)) | | | |
 | M7-01 | Fees domain | Feature A | M0-04 | done |
 | M7-02 | Fees UI | Feature A | M7-01, M6-02 | done |
