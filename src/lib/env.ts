@@ -37,6 +37,8 @@ export class EnvError extends Error {
  *
  * Test sign-in is forbidden on any Vercel deployment: previews share the
  * production database (D30), so a test session there would be a real one.
+ * APP_URL is required on Vercel: Google and email-code sign-in redirect to it
+ * (D3), and a localhost fallback would silently break both.
  */
 export function parseEnv(raw: Record<string, string | undefined>): Env {
   const result = envSchema.safeParse(raw);
@@ -49,6 +51,11 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
   if (result.data.VERCEL_ENV && result.data.AUTH_MODE === "test") {
     throw new EnvError(
       "AUTH_MODE=test is not allowed on Vercel: previews would sign in against the shared database (D30).",
+    );
+  }
+  if (result.data.VERCEL_ENV && !result.data.APP_URL) {
+    throw new EnvError(
+      "APP_URL is required on Vercel: Google and email-code sign-in need an absolute redirect URL (D3).",
     );
   }
   return result.data;
