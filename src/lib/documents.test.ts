@@ -39,10 +39,11 @@ describe("isImageDocument", () => {
 });
 
 describe("formatBytes", () => {
-  it("uses B, KB and MB", () => {
+  it("uses B, KB, MB and GB", () => {
     expect(formatBytes(900)).toBe("900 B");
     expect(formatBytes(2048)).toBe("2 KB");
     expect(formatBytes(MAX_DOCUMENT_BYTES)).toBe("5.0 MB");
+    expect(formatBytes(1024 * 1024 * 1024)).toBe("1.00 GB");
     expect(formatBytes(null)).toBe("—");
   });
 });

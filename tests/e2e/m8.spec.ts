@@ -179,3 +179,26 @@ test("a coordinator marks a student as an alumna and logs an interaction", async
   await page.getByRole("link", { name: "Journey", exact: true }).click();
   await expect(page.getByText("Called after the term ended.")).toBeVisible();
 });
+
+test("the audit log and storage usage are admin-only settings", async ({ page }) => {
+  await signIn(page, "Demo Admin");
+
+  // Audit: filters, a table and at least one entry from the demo seed.
+  await page.goto("/settings?tab=audit");
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Table" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "User" })).toBeVisible();
+  await expect(page.getByLabel("Date")).toBeVisible();
+  await expect(page.getByRole("table").first()).toBeVisible();
+
+  // Storage: two usage bars against the free limits.
+  await page.goto("/settings?tab=storage");
+  await expect(page.getByText("Document storage")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveCount(2);
+
+  // Another role cannot open the screen at all.
+  await signOut(page);
+  await signIn(page, "Demo Teacher");
+  await page.goto("/settings?tab=audit");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+});
