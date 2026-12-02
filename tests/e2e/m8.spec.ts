@@ -138,3 +138,44 @@ test("only the admin can export every table as a zip", async ({ page }) => {
   await signIn(page, "Demo Teacher");
   expect((await page.request.get("/settings/export")).status()).toBe(403);
 });
+
+test("a coordinator marks a student as an alumna and logs an interaction", async ({ page }) => {
+  const stamp = Date.now();
+  const name = `FLOW Alumna ${stamp}`;
+
+  await signIn(page, "Demo Coordinator");
+
+  // A fresh student, so the record is unique per run.
+  await page.goto("/children/new");
+  await page.getByLabel("Full name").fill(name);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Save child" }).click();
+  await expect(page).toHaveURL(/\/children\/[0-9a-f-]{36}$/);
+
+  // Mark her as an alumna, recording her own contact details.
+  await page.getByRole("link", { name: "Mark as alumna" }).click();
+  await expect(page.getByRole("heading", { name: "Mark as alumna or withdrawn" })).toBeVisible();
+  await page.getByLabel("Her phone (once an alumna)").fill("9876543210");
+  await page.getByLabel("Her email (once an alumna)").fill(`alumna-${stamp}@example.com`);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/children\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Alumna", { exact: true }).first()).toBeVisible();
+
+  // The alumni list shows her own contact and logs an interaction.
+  await page.goto("/alumni");
+  await expect(page.getByRole("heading", { level: 1, name: "Alumni" })).toBeVisible();
+
+  const card = page.locator("li").filter({ hasText: name });
+  await expect(card).toBeVisible();
+  await expect(card.getByText(`alumna-${stamp}@example.com`)).toBeVisible();
+
+  await card.getByLabel("Mode").selectOption({ index: 1 });
+  await card.getByLabel("Note").fill("Called after the term ended.");
+  await card.getByRole("button", { name: "Save interaction" }).click();
+  await expect(card.getByText("Interaction logged.")).toBeVisible();
+
+  // The interaction reaches the Journey timeline.
+  await card.getByRole("link", { name }).click();
+  await page.getByRole("link", { name: "Journey", exact: true }).click();
+  await expect(page.getByText("Called after the term ended.")).toBeVisible();
+});

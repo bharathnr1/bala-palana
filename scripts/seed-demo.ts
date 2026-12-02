@@ -191,6 +191,9 @@ export async function seedDemo(): Promise<SeedSummary> {
         joinedOn,
         leftOn,
         leftReason: stage === "withdrawn" ? "Family relocated" : null,
+        // Once she leaves, her own contact details replace the guardian's (M8-04).
+        ownPhone: stage === "alumna" ? `9${String(800000000 + index).slice(0, 9)}` : null,
+        ownEmail: stage === "alumna" ? `alumna${index}@example.com` : null,
         consentGivenAt:
           stage === "student" && joinedOn ? new Date(`${joinedOn}T10:00:00+05:30`) : null,
       };
@@ -550,18 +553,21 @@ export async function seedDemo(): Promise<SeedSummary> {
       })),
     );
 
-    // Alumni interactions for the alumnae.
+    // Two alumni interactions for each alumna, so the list shows a history.
+    const alumniNotes = ["Called to ask about her studies.", "Met at the annual day."];
     await db.insert(entry).values(
-      children.slice(104, 109).map((row, index) => ({
-        childId: row.id,
-        categoryId: must(classes.alumni_interaction, "entry category alumni_interaction"),
-        details: {
-          modeId: contactModes[faker.helpers.arrayElement(Object.keys(contactModes))] ?? null,
-        },
-        note: "Called to ask about her studies.",
-        occurredAt: daysFromToday(-faker.number.int({ min: 5, max: 120 })),
-        authorId: must(authors[index % authors.length], "author"),
-      })),
+      children.slice(104, 109).flatMap((row, index) =>
+        alumniNotes.map((note, nth) => ({
+          childId: row.id,
+          categoryId: must(classes.alumni_interaction, "entry category alumni_interaction"),
+          details: {
+            modeId: contactModes[faker.helpers.arrayElement(Object.keys(contactModes))] ?? null,
+          },
+          note,
+          occurredAt: daysFromToday(-faker.number.int({ min: 5, max: 120 }) - nth * 30),
+          authorId: must(authors[(index + nth) % authors.length], "author"),
+        })),
+      ),
     );
 
     // Health profiles for a few children.
