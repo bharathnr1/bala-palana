@@ -108,3 +108,69 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres@localhost:5432/bala_palana_e2e
         run: pnpm e2e
+
+  # M9-02: the committed synthetic recording must transcribe, and the audio
+  # retention rules must hold against the real schema. The fixture is
+  # synthetic speech, so its transcript is safe to print in a public log.
+  transcribe:
+    name: Transcription fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply migrations
+        env:
+          DIRECT_URL: postgresql://postgres@localhost:5432/postgres
+        run: pnpm db:migrate
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: jobs/requirements.txt
+
+      - name: Install transcription dependencies
+        run: python -m pip install -r jobs/requirements.txt
+
+      - name: Cache the Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-int8-v1
+
+      - name: Transcribe the synthetic fixture
+        run: python jobs/transcribe.py --fixture tests/fixtures/feedback-synthetic.wav
+
+      - name: Check the transcription batch and audio retention
+        env:
+          DIRECT_URL: postgresql://postgres@localhost:5432/postgres
+        run: python jobs/test_transcribe.py -v

@@ -31,3 +31,6 @@ test-results/
 
 # TypeScript incremental state
 *.tsbuildinfo
+
+# Python bytecode from the nightly transcription job
+__pycache__/
