@@ -172,7 +172,7 @@ Rule of thumb: **when the gurukula's practice varies or is unknown, pick a sensi
 | D27 | **Money is stored as integer paise** | No rounding errors |
 | D28 | **Migrations run in the Vercel build**, and must be backward compatible | No separate deploy pipeline to maintain |
 | D29 | **Public code repo `bharathnr1/bala-palana`; private ops repo `bharathnr1/bala-palana-ops`** for the nightly job, backups and production secrets. Gurukula documents (`docs/inputs/`) are git-ignored | Public CI is free with no minute limits and allows branch protection, but logs and artifacts in a public repo are world-readable, so anything touching real data stays private |
-| D30 | **One Supabase project `bala-palana`** for previews and production. Previews never run migrations; test sign-in is blocked on every Vercel deployment; before go-live (M9-05), decide whether previews keep database access | Simpler to run, within the free limits; safe while only fake data exists |
+| D30 | **One Supabase project `bala-palana`** for previews and production. Previews never run migrations; test sign-in is blocked on every Vercel deployment; before go-live (M9-05), decide whether previews keep database access. **Decision (2026-12-02): previews move to a second free project `bala-palana-preview`.** Vercel's Preview env vars point at it; Production keeps `bala-palana`. The preview project is migrated and seeded with demo data manually, so previews stay demo-ready but cannot read production data | Simpler to run, within the free limits; safe while only fake data exists. A second project keeps previews useful after real data arrives without sharing it |
 | D31 | **Light theme by default; a light/dark switch remembered per device** (local choice, not an account setting) | Light reads best in daytime classrooms; the choice adds no server state, and an inline head script applies it before the first paint so it never flashes |
 
 ## 11. Free-tier budget
@@ -194,7 +194,7 @@ Sized for ~120 children, ~20–30 new admissions a year, ~5 teachers and a few c
 **Watch-outs**
 - **Vercel Hobby is for non-commercial use only.** An unpaid volunteer building for a non-profit, with no payments or ads, fits that. If Vercel's terms change, the fallback is Cloudflare Pages/Workers, whose free tier allows any use.
 - **Supabase pauses projects after a week of inactivity**; the nightly job (D14) prevents this.
-- **One Supabase project** is used for everything (D30); the free plan allows a second if previews ever need isolating.
+- **Two Supabase projects** are used (D30): `bala-palana` for production and `bala-palana-preview` for previews. Both fit the free plan.
 - **Storage is the first limit we'll reach.** Settings shows usage; when it passes 70%, move documents to another free store such as Google Drive.
 
 ## 12. Open questions
