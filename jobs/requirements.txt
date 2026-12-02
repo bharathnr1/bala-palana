@@ -1,0 +1,4 @@
+# Nightly transcription (05-ops § Nightly job). Pinned so CI and the ops repo
+# run the same faster-whisper build; both are free and CPU-only (D1, D14).
+faster-whisper==1.2.1
+psycopg[binary]==3.3.9
