@@ -41,6 +41,8 @@ export type ChildProfile = {
   joinedOn: string | null;
   leftOn: string | null;
   leftReason: string | null;
+  ownPhone: string | null;
+  ownEmail: string | null;
   notes: string | null;
   consentGivenAt: Date | null;
   enrolment: {
@@ -208,6 +210,8 @@ export async function getChild(user: { role: Role }, id: string): Promise<ChildP
       joinedOn: child.joinedOn,
       leftOn: child.leftOn,
       leftReason: child.leftReason,
+      ownPhone: child.ownPhone,
+      ownEmail: child.ownEmail,
       notes: child.notes,
       consentGivenAt: child.consentGivenAt,
       academicYear: enrolment.academicYear,
@@ -249,6 +253,8 @@ export async function getChild(user: { role: Role }, id: string): Promise<ChildP
     joinedOn: row.joinedOn,
     leftOn: row.leftOn,
     leftReason: row.leftReason,
+    ownPhone: row.ownPhone,
+    ownEmail: row.ownEmail,
     notes: row.notes,
     consentGivenAt: row.consentGivenAt,
     enrolment: row.academicYear

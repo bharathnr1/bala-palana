@@ -225,6 +225,13 @@ export default async function ChildProfilePage({
           <Button asChild variant="outline" className="h-11">
             <Link href={`/observe?child=${profile.id}`}>{strings.children.observe}</Link>
           </Button>
+          {can(user, "alumni.write") &&
+          profile.stage !== "alumna" &&
+          profile.stage !== "withdrawn" ? (
+            <Button asChild variant="outline" className="h-11">
+              <Link href={`/children/${profile.id}/leave`}>{strings.children.leave.action}</Link>
+            </Button>
+          ) : null}
           <Button asChild variant="outline" className="h-11">
             <Link href={`/reports/child/${profile.id}`}>{strings.reports.childJourney.open}</Link>
           </Button>
