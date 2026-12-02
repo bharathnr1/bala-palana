@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { findOpenIssueNumber, openOrUpdateIssue, STORAGE_ISSUE_TITLE } from "./github";
+import {
+  closeIssueIfOpen,
+  findOpenIssueNumber,
+  openOrUpdateIssue,
+  STORAGE_ISSUE_TITLE,
+} from "./github";
 
 type Call = { url: string; method: string };
 
@@ -34,6 +39,61 @@ describe("findOpenIssueNumber", () => {
     );
 
     expect(await findOpenIssueNumber("o/r", "t", STORAGE_ISSUE_TITLE, fetchImpl)).toBeNull();
+  });
+
+  it("keeps reading pages until it finds the alert", async () => {
+    const calls: Call[] = [];
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+      number: index + 1,
+      title: "Something else",
+    }));
+    const fetchImpl = fakeFetch(calls, (url) =>
+      url.endsWith("page=1")
+        ? jsonResponse(firstPage)
+        : jsonResponse([{ number: 137, title: STORAGE_ISSUE_TITLE }]),
+    );
+
+    expect(await findOpenIssueNumber("o/r", "t", STORAGE_ISSUE_TITLE, fetchImpl)).toBe(137);
+    expect(calls.map((call) => call.url.match(/[?&]page=(\d+)/)?.[1])).toEqual(["1", "2"]);
+  });
+});
+
+describe("closeIssueIfOpen", () => {
+  it("closes the open alert and updates its body", async () => {
+    const calls: Call[] = [];
+    const fetchImpl = fakeFetch(calls, (url, method) =>
+      method === "GET"
+        ? jsonResponse([{ number: 9, title: STORAGE_ISSUE_TITLE }])
+        : jsonResponse({ number: 9 }),
+    );
+
+    const outcome = await closeIssueIfOpen({
+      repo: "o/r",
+      token: "t",
+      title: STORAGE_ISSUE_TITLE,
+      body: "back below 70%",
+      fetchImpl,
+    });
+
+    expect(outcome).toBe("closed");
+    expect(calls[1]?.method).toBe("PATCH");
+    expect(calls[1]?.url.endsWith("/issues/9")).toBe(true);
+  });
+
+  it("does nothing when no alert is open", async () => {
+    const calls: Call[] = [];
+    const fetchImpl = fakeFetch(calls, () => jsonResponse([]));
+
+    const outcome = await closeIssueIfOpen({
+      repo: "o/r",
+      token: "t",
+      title: STORAGE_ISSUE_TITLE,
+      body: "back below 70%",
+      fetchImpl,
+    });
+
+    expect(outcome).toBe("none");
+    expect(calls.map((call) => call.method)).toEqual(["GET"]);
   });
 });
 

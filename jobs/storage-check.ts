@@ -7,7 +7,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 
-import { openOrUpdateIssue, STORAGE_ISSUE_TITLE } from "./lib/github";
+import { closeIssueIfOpen, openOrUpdateIssue, STORAGE_ISSUE_TITLE } from "./lib/github";
 import { formatBytes, requiredEnv, storageStatus } from "./lib/ops";
 import { measureStorage } from "./lib/storage";
 
@@ -26,13 +26,29 @@ async function main(): Promise<void> {
       `(${status.percent.toFixed(1)}%) in ${objectCount} objects across ${bucketCount} buckets`,
   );
 
+  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
+  const repo = process.env.GH_REPO ?? process.env.GITHUB_REPOSITORY;
+
   if (!status.isAboveThreshold) {
-    console.log("storage: below the 70% threshold, no issue needed");
+    console.log("storage: below the 70% threshold");
+    // Without credentials (a local run) there is nothing to resolve.
+    if (!token || !repo) return;
+
+    const outcome = await closeIssueIfOpen({
+      repo,
+      token,
+      title: STORAGE_ISSUE_TITLE,
+      body: [
+        `Storage is back below 70% of the free 1 GB allowance.`,
+        "",
+        `- Used: ${formatBytes(status.totalBytes)} (${status.percent.toFixed(1)}%)`,
+        `- Checked: ${new Date().toISOString()}`,
+      ].join("\n"),
+    });
+    console.log(`storage: ${outcome === "closed" ? "open alert closed" : "no open alert"}`);
     return;
   }
 
-  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
-  const repo = process.env.GH_REPO ?? process.env.GITHUB_REPOSITORY;
   if (!token || !repo) throw new Error("GH_TOKEN and GH_REPO are required above 70%");
 
   const body = [

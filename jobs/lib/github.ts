@@ -32,15 +32,44 @@ export async function findOpenIssueNumber(
   title: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<number | null> {
-  const response = await fetchImpl(
-    `${apiBase()}/repos/${repo}/issues?state=open&per_page=100`,
-    { headers: headers(token) },
-  );
-  if (!response.ok) throw new Error(`GitHub issue list failed: ${response.status}`);
+  // The issues API also returns pull requests, and a busy repo can push the
+  // alert past the first page, so keep reading until a short page.
+  for (let page = 1; ; page += 1) {
+    const response = await fetchImpl(
+      `${apiBase()}/repos/${repo}/issues?state=open&per_page=100&page=${page}`,
+      { headers: headers(token) },
+    );
+    if (!response.ok) throw new Error(`GitHub issue list failed: ${response.status}`);
 
-  const issues = (await response.json()) as GitHubIssue[];
-  const match = issues.find((issue) => issue.title === title && !issue.pull_request);
-  return match?.number ?? null;
+    const issues = (await response.json()) as GitHubIssue[];
+    const match = issues.find((issue) => issue.title === title && !issue.pull_request);
+    if (match) return match.number;
+    if (issues.length < 100) return null;
+  }
+}
+
+/**
+ * Close the alert once storage is back under the threshold, so the open issue
+ * keeps meaning "action needed" (05-ops § Monitoring).
+ */
+export async function closeIssueIfOpen(input: {
+  repo: string;
+  token: string;
+  title: string;
+  body: string;
+  fetchImpl?: typeof fetch;
+}): Promise<"closed" | "none"> {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const existing = await findOpenIssueNumber(input.repo, input.token, input.title, fetchImpl);
+  if (existing === null) return "none";
+
+  const response = await fetchImpl(`${apiBase()}/repos/${input.repo}/issues/${existing}`, {
+    method: "PATCH",
+    headers: headers(input.token),
+    body: JSON.stringify({ state: "closed", state_reason: "completed", body: input.body }),
+  });
+  if (!response.ok) throw new Error(`GitHub issue close failed: ${response.status}`);
+  return "closed";
 }
 
 /** Open the alert, or refresh its body if it is already open. */
@@ -55,14 +84,11 @@ export async function openOrUpdateIssue(input: {
   const existing = await findOpenIssueNumber(input.repo, input.token, input.title, fetchImpl);
 
   if (existing !== null) {
-    const response = await fetchImpl(
-      `${apiBase()}/repos/${input.repo}/issues/${existing}`,
-      {
-        method: "PATCH",
-        headers: headers(input.token),
-        body: JSON.stringify({ body: input.body }),
-      },
-    );
+    const response = await fetchImpl(`${apiBase()}/repos/${input.repo}/issues/${existing}`, {
+      method: "PATCH",
+      headers: headers(input.token),
+      body: JSON.stringify({ body: input.body }),
+    });
     if (!response.ok) throw new Error(`GitHub issue update failed: ${response.status}`);
     return "updated";
   }

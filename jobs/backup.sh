@@ -20,10 +20,10 @@ command -v age >/dev/null 2>&1 || { echo "backup: age is required" >&2; exit 1; 
 # The artifact is named for the gurukula's day, not the UTC day (cron 02:00 IST).
 stamp="$(TZ=Asia/Kolkata date +%F)"
 workdir="$(mktemp -d)"
-trap 'rm -rf "$workdir"' EXIT
-
 plain="$workdir/backup-$stamp.dump"
 encrypted="$OUT_DIR/backup-$stamp.dump.age"
+partial="$encrypted.partial"
+trap 'rm -rf "$workdir" "$partial"' EXIT
 mkdir -p "$OUT_DIR"
 
 # DIRECT_URL is passed by name, so the connection string never appears in the
@@ -37,8 +37,11 @@ docker run --rm --add-host=host.docker.internal:host-gateway \
 
 [ -s "$plain" ] || { echo "backup: pg_dump produced an empty file" >&2; exit 1; }
 
-age -r "$BACKUP_AGE_PUBLIC_KEY" -o "$encrypted" "$plain"
-[ -s "$encrypted" ] || { echo "backup: encryption produced an empty file" >&2; exit 1; }
+# Write to a partial name and move it into place only after a complete,
+# non-empty encryption, so an interrupted run never looks like a good backup.
+age -r "$BACKUP_AGE_PUBLIC_KEY" -o "$partial" "$plain"
+[ -s "$partial" ] || { echo "backup: encryption produced an empty file" >&2; exit 1; }
+mv "$partial" "$encrypted"
 
 bytes="$(wc -c < "$encrypted" | tr -d ' ')"
 echo "backup: wrote $(basename "$encrypted") ($bytes bytes)"

@@ -55,10 +55,7 @@ describe("listBucketObjects", () => {
   });
 
   it("treats a missing size as zero", async () => {
-    const supabase = fakeSupabase(
-      { b: { "": [{ id: "f1", name: "x", metadata: null }] } },
-      ["b"],
-    );
+    const supabase = fakeSupabase({ b: { "": [{ id: "f1", name: "x", metadata: null }] } }, ["b"]);
     expect(await listBucketObjects(supabase, "b")).toEqual([{ path: "x", size: 0 }]);
   });
 });

@@ -31,7 +31,9 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10.33.0
+          # Reads packageManager from the checked-out app, so the nightly
+          # job follows the repo's pnpm pin instead of drifting from it.
+          package_json_file: app/package.json
 
       - name: Set up Node
         uses: actions/setup-node@v4
