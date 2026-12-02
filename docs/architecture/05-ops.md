@@ -5,7 +5,7 @@
 | Env | App | Database / Auth / Storage | Data |
 |---|---|---|---|
 | Local | `pnpm dev` | Supabase CLI local stack (`supabase start`, needs Docker) | `scripts/seed-demo.ts` fake data |
-| Preview | Vercel preview deploy per PR | Supabase project **`bala-palana`** (shared with production, D30); **never runs migrations** | Fake data until go-live |
+| Preview | Vercel preview deploy per PR | Supabase project **`bala-palana-preview`** (separate from production, D30); **never runs migrations** | Fake demo data, seeded manually |
 | Production | Vercel production (`main`) → https://bala-palana.vercel.app | Supabase project **`bala-palana`** | Real data, **only after the go-live gate** ([roadmap](../roadmap.md#gate-before-real-data)) |
 
 **No real child data anywhere until the open questions on consent are resolved** ([open-questions](../open-questions.md)).
@@ -33,13 +33,13 @@ A `.env.example` lists them all. Secrets never go in the repo.
 These need a person with the accounts. They are the **H** tasks in [tasks/H.md](../../tasks/H.md); the ones marked *M9* are done at the end, before go-live.
 
 1. The **public** code repo `bharathnr1/bala-palana` with branch protection on `main`. Personal account only.
-2. One Supabase project **`bala-palana`** on the free plan (D30).
+2. One Supabase project **`bala-palana`** on the free plan (D30). *M9:* a second free project **`bala-palana-preview`** for previews (D30); apply migrations and `pnpm seed:demo` to it whenever the schema changes.
 3. Supabase settings:
    - *Auth → Sign In / Providers*: Email provider on, **"Allow new users to sign up" off** (accounts are created by the admin, D3).
    - *Auth → URL configuration*: Site URL `https://bala-palana.vercel.app`; redirect URLs `https://bala-palana.vercel.app/**` and the Vercel preview pattern `https://bala-palana-*.vercel.app/**`.
    - *API settings*: remove `public` from the Data API's exposed schemas.
    - *Authentication → Users → Add user*: create the bootstrap admin (email + password, auto-confirm).
-4. A Vercel project linked to the repo (Hobby plan); env vars for Production and Preview (same values, D30); Vercel Authentication on for preview deployments.
+4. A Vercel project linked to the repo (Hobby plan); env vars for Production point at **`bala-palana`** and for Preview at **`bala-palana-preview`** (D30); Vercel Authentication on for preview deployments.
 5. *M9:* a Google Cloud OAuth client → Supabase Google provider.
 6. *M9:* a school Gmail account with 2-step verification + app password → Supabase *Auth → SMTP*. Set *Auth → Email → Email OTP expiration* to 600 seconds, matching `OTP_EXPIRY_SECONDS` in `src/lib/auth-constants.ts`.
 7. *M9:* the private ops repo `bharathnr1/bala-palana-ops` and its Actions secrets (`DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_AGE_PUBLIC_KEY`). The public repo holds no production secrets; its CI uses a throwaway Postgres container only.
@@ -61,8 +61,8 @@ Target: under 10 minutes. Cache the pnpm store and Playwright browsers.
 
 ## Deploys <a id="deploys"></a>
 
-- Vercel Git integration: a PR gets a preview deploy; merging to `main` deploys production. Both use the same Supabase project (D30).
-- The Vercel project uses the Next.js framework preset, which auto-detects the `vercel-build` script in `package.json`. That script runs `pnpm db:migrate` **only when `VERCEL_ENV=production`** and a drizzle config and `DIRECT_URL` exist, then `next build`. Preview builds never migrate, so an unmerged PR can't change the shared database. Migrations must be backward compatible ([02-schema](02-schema.md#migration-rules)), because a preview built from an older branch may still be running against the newer schema.
+- Vercel Git integration: a PR gets a preview deploy; merging to `main` deploys production. Production uses `bala-palana`; previews use the separate `bala-palana-preview` project (D30), so a preview cannot read production data.
+- The Vercel project uses the Next.js framework preset, which auto-detects the `vercel-build` script in `package.json`. That script runs `pnpm db:migrate` **only when `VERCEL_ENV=production`** and a drizzle config and `DIRECT_URL` exist, then `next build`. Preview builds never migrate, so an unmerged PR can't change the production database. Migrations must be backward compatible ([02-schema](02-schema.md#migration-rules)), because a preview built from an older branch may still be running against the newer schema. Apply migrations and `pnpm seed:demo` to `bala-palana-preview` manually when the schema changes.
 - Rollback: Vercel "Promote previous deployment" (instant). Database changes are fixed forward with a new migration.
 
 ## Nightly job (`bala-palana-ops/.github/workflows/nightly.yml`, D14, D29) <a id="nightly-job"></a>
@@ -95,6 +95,17 @@ Storage files aren't in `pg_dump`. Documents can be re-uploaded from the paper o
 | 2026-12-02 | `backup-2026-12-02.dump.age` from `jobs/backup.sh` against a local Postgres 17 with demo data | A fresh local Postgres 17, `pg_restore --clean --if-exists --no-owner` | Source and restored match: child 120, entry 395, latest entry `2026-12-01 08:36:21.439+00`, app_user 4, lookup 107, audit_log 2055 | Pass |
 
 This was a local dress rehearsal of the scripts. The first drill from an ops-repo artifact is still to run once H6 (age key) and H7 (ops repo) exist; append it here.
+
+## Go-live data wipe (M9-05)
+
+Run **after a fresh backup** and before any real data goes in. It removes the demo rows created by `seed-demo`; it keeps lookups, settings, the bootstrap admin and any staff account that is not one of the four demo users.
+
+1. Dry run (prints counts only):
+   `BOOTSTRAP_ADMIN_EMAIL=<bootstrap> DATABASE_URL=<production> pnpm wipe:demo`
+2. Delete:
+   `BOOTSTRAP_ADMIN_EMAIL=<bootstrap> DATABASE_URL=<production> pnpm wipe:demo -- --confirm`
+
+The script refuses to run if the bootstrap admin is missing. A DB test fails if a new table is added without being listed in `WIPE_TABLES` or `KEEP_TABLES`.
 
 ## Monitoring (free)
 

@@ -40,6 +40,16 @@ import { scriptDb } from "./db";
 const SEED = 20261124;
 const CHILD_COUNT = 120;
 
+/** The only accounts seed-demo creates; the go-live wipe removes exactly these. */
+export const DEMO_USERS = [
+  { email: "admin@example.com", name: "Demo Admin", role: "admin" },
+  { email: "management@example.com", name: "Demo Management", role: "management" },
+  { email: "coordinator@example.com", name: "Demo Coordinator", role: "coordinator" },
+  { email: "teacher@example.com", name: "Demo Teacher", role: "teacher" },
+] as const;
+
+export const DEMO_USER_EMAILS = DEMO_USERS.map((user) => user.email);
+
 export type SeedSummary = {
   skipped: boolean;
   users: number;
@@ -135,12 +145,7 @@ export async function seedDemo(): Promise<SeedSummary> {
 
     const users = await db
       .insert(appUser)
-      .values([
-        { email: "admin@example.com", name: "Demo Admin", role: "admin" },
-        { email: "management@example.com", name: "Demo Management", role: "management" },
-        { email: "coordinator@example.com", name: "Demo Coordinator", role: "coordinator" },
-        { email: "teacher@example.com", name: "Demo Teacher", role: "teacher" },
-      ])
+      .values(DEMO_USERS.map((user) => ({ ...user })))
       .returning({ id: appUser.id, role: appUser.role });
 
     const byRole = new Map(users.map((user) => [user.role, user.id]));

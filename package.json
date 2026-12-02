@@ -21,6 +21,7 @@
     "db:migrate": "drizzle-kit migrate",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "seed:bootstrap": "tsx scripts/seed.ts",
+    "wipe:demo": "tsx scripts/wipe-demo.ts",
     "format": "prettier --write .",
     "icons": "tsx scripts/generate-icons.ts"
   },
