@@ -5,7 +5,7 @@
 | Env | App | Database / Auth / Storage | Data |
 |---|---|---|---|
 | Local | `pnpm dev` | Supabase CLI local stack (`supabase start`, needs Docker) | `scripts/seed-demo.ts` fake data |
-| Preview | Vercel preview deploy per PR | Supabase project **`bala-palana-preview`** (separate from production, D30); **never runs migrations** | Fake demo data, seeded manually |
+| Preview | Vercel preview deploy per PR | Supabase project **`bala-palana-preview`** (separate from production, D30); migrated manually, never by the Vercel build | Fake demo data, seeded manually |
 | Production | Vercel production (`main`) → https://bala-palana.vercel.app | Supabase project **`bala-palana`** | Real data, **only after the go-live gate** ([roadmap](../roadmap.md#gate-before-real-data)) |
 
 **No real child data anywhere until the open questions on consent are resolved** ([open-questions](../open-questions.md)).
@@ -33,7 +33,7 @@ A `.env.example` lists them all. Secrets never go in the repo.
 These need a person with the accounts. They are the **H** tasks in [tasks/H.md](../../tasks/H.md); the ones marked *M9* are done at the end, before go-live.
 
 1. The **public** code repo `bharathnr1/bala-palana` with branch protection on `main`. Personal account only.
-2. One Supabase project **`bala-palana`** on the free plan (D30). *M9:* a second free project **`bala-palana-preview`** for previews (D30); apply migrations and `pnpm seed:demo` to it whenever the schema changes.
+2. One Supabase project **`bala-palana`** on the free plan (D30). *M9:* a second free project **`bala-palana-preview`** for previews (D30). Apply item 3's settings and a bootstrap admin to both projects, and migrations + `pnpm seed:demo` to the preview project whenever the schema changes. The nightly keep-alive covers production only; resume a paused preview project from the Supabase dashboard.
 3. Supabase settings:
    - *Auth → Sign In / Providers*: Email provider on, **"Allow new users to sign up" off** (accounts are created by the admin, D3).
    - *Auth → URL configuration*: Site URL `https://bala-palana.vercel.app`; redirect URLs `https://bala-palana.vercel.app/**` and the Vercel preview pattern `https://bala-palana-*.vercel.app/**`.
@@ -106,6 +106,8 @@ Run **after a fresh backup** and before any real data goes in. It removes the de
    `BOOTSTRAP_ADMIN_EMAIL=<bootstrap> DATABASE_URL=<production> pnpm wipe:demo -- --confirm`
 
 The script refuses to run if the bootstrap admin is missing. A DB test fails if a new table is added without being listed in `WIPE_TABLES` or `KEEP_TABLES`.
+
+The script removes `app_user` rows only. If a demo email was given a password in the Supabase dashboard, delete that user under *Authentication → Users* too; the leftover auth credential cannot sign in without an `app_user` row, but it should not survive go-live.
 
 ## Monitoring (free)
 
