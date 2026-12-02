@@ -88,6 +88,14 @@ Cron `30 20 * * *` (02:00 IST), plus manual `workflow_dispatch`. It runs these s
 
 Storage files aren't in `pg_dump`. Documents can be re-uploaded from the paper originals; photos are low-risk. Revisit if the gurukula needs file backups.
 
+## Restore drill log
+
+| Date | Backup | Restored into | Verification | Result |
+|---|---|---|---|---|
+| 2026-12-02 | `backup-2026-12-02.dump.age` from `jobs/backup.sh` against a local Postgres 17 with demo data | A fresh local Postgres 17, `pg_restore --clean --if-exists --no-owner` | Source and restored match: child 120, entry 395, latest entry `2026-12-01 08:36:21.439+00`, app_user 4, lookup 107, audit_log 2055 | Pass |
+
+This was a local dress rehearsal of the scripts. The first drill from an ops-repo artifact is still to run once H6 (age key) and H7 (ops repo) exist; append it here.
+
 ## Monitoring (free)
 
 - Vercel runtime logs and its built-in analytics (Hobby).
