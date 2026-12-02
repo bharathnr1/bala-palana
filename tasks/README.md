@@ -98,11 +98,11 @@ M0-01 → M0-03 → M0-04 → M0-06 → M0-07 → M0-08 → M2-02 → M2-04 → 
 | M8-06 | Pilot readiness | QA | M8-01 … M8-05 | todo |
 | M8-07 | User guide | QA | M8-06 | todo |
 | **M9** | **Go-live** ([M9.md](M9.md)) | | | |
-| M9-01 | Nightly backup, keep-alive, storage check | Platform | M0-11, H6, H7 | todo |
-| M9-02 | Nightly transcription + retention | Platform | M1-02, M9-01 | todo |
-| M9-03 | Ops readiness check | QA | M9-01, M9-02, M9-04, M9-05 | todo |
-| M9-04 | Google sign-in and email codes | Platform | M0-06, H3, H4 | todo |
-| M9-05 | Go-live hardening | Platform | M9-01, H9 | todo |
+| M9-01 | Nightly backup, keep-alive, storage check | Platform | M0-11, H6, H7 | done |
+| M9-02 | Nightly transcription + retention | Platform | M1-02, M9-01 | done |
+| M9-03 | Ops readiness check | QA | M9-01, M9-02, M9-04, M9-05 | blocked (H3, H4, H6, H7, H9) |
+| M9-04 | Google sign-in and email codes | Platform | M0-06, H3, H4 | done |
+| M9-05 | Go-live hardening | Platform | M9-01, H9 | done |
 
 ## Task spec format
 
