@@ -21,12 +21,13 @@ export default defineConfig({
     env: { TZ: "UTC" },
     projects: [
       {
-        // Pure logic: dates, money, academic years, Zod schemas, permissions.
+        // Pure logic: dates, money, academic years, Zod schemas, permissions,
+        // and the nightly job helpers.
         extends: true,
         test: {
           name: "unit",
           environment: "node",
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "jobs/**/*.test.ts"],
           exclude: ["src/**/*.db.test.ts", "node_modules/**"],
         },
       },

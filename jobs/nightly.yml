@@ -1,0 +1,84 @@
+# Template for the private ops repo (H7). Copy to:
+#   bharathnr1/bala-palana-ops/.github/workflows/nightly.yml
+#
+# It checks out this public repo and runs jobs/ (05-ops § Nightly job). The
+# ops repo holds the secrets; this file holds none. Transcription is added by
+# M9-02. Logs contain counts and ids only (D29).
+name: nightly
+
+on:
+  schedule:
+    # 02:00 IST (UTC+5:30).
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the public repo
+        uses: actions/checkout@v4
+        with:
+          repository: bharathnr1/bala-palana
+          ref: main
+          path: app
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: app/.nvmrc
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      - name: Install age
+        run: sudo apt-get update && sudo apt-get install -y age
+
+      - name: Date
+        id: date
+        run: echo "value=$(TZ=Asia/Kolkata date +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Backup
+        working-directory: app
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          BACKUP_AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+        run: bash jobs/backup.sh
+
+      - name: Upload the encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-${{ steps.date.outputs.value }}
+          path: app/backup-*.dump.age
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Keep-alive
+        working-directory: app
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: pnpm exec tsx jobs/keep-alive.ts
+
+      - name: Storage check
+        working-directory: app
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: pnpm exec tsx jobs/storage-check.ts
