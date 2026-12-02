@@ -8,7 +8,13 @@ import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { SubmitButton } from "@/components/submit-button";
 import { env } from "@/lib/env";
 import { strings } from "@/lib/strings";
-import { signIn, signInAs } from "@/server/auth/actions";
+import {
+  sendEmailCode,
+  signIn,
+  signInAs,
+  signInWithGoogle,
+  verifyEmailCode,
+} from "@/server/auth/actions";
 import { getDb } from "@/server/db/client";
 import { appUser } from "@/server/db/schema";
 
@@ -17,6 +23,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   inactive: strings.auth.inactive,
   invalid_credentials: strings.auth.invalidCredentials,
   invalid: strings.errors.invalidForm,
+  oauth: strings.auth.oauthError,
+  code_send_failed: strings.auth.codeSendFailed,
+  invalid_code: strings.auth.invalidCode,
+  code_expired: strings.auth.codeExpired,
 };
 
 export const metadata: Metadata = { title: strings.auth.title };
@@ -24,10 +34,11 @@ export const metadata: Metadata = { title: strings.auth.title };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; sent?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, sent } = await searchParams;
   const testMode = env().AUTH_MODE === "test";
+  const showCodeForm = sent === "1";
 
   const testUsers = testMode
     ? await getDb()
@@ -77,6 +88,74 @@ export default async function LoginPage({
           {strings.auth.submit}
         </SubmitButton>
       </form>
+
+      <div className="text-muted-foreground flex items-center gap-3 text-sm">
+        <span className="bg-border h-px flex-1" />
+        <span>{strings.auth.orDivider}</span>
+        <span className="bg-border h-px flex-1" />
+      </div>
+
+      <form action={signInWithGoogle}>
+        <SubmitButton
+          variant="outline"
+          className="h-11 w-full"
+          pendingChildren={strings.auth.signingIn}
+        >
+          {strings.auth.googleSignIn}
+        </SubmitButton>
+      </form>
+
+      {showCodeForm ? (
+        <form action={verifyEmailCode} className="space-y-4">
+          <p className="text-muted-foreground text-sm">{strings.auth.codeSent}</p>
+          <div className="space-y-1">
+            <label htmlFor="code" className="text-sm font-medium">
+              {strings.auth.codeLabel}
+            </label>
+            <input
+              id="code"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]*"
+              minLength={6}
+              maxLength={10}
+              required
+              className="border-input bg-background h-11 w-full rounded-lg border px-3"
+            />
+          </div>
+          <SubmitButton className="h-11 w-full" pendingChildren={strings.auth.verifyingCode}>
+            {strings.auth.verifyCode}
+          </SubmitButton>
+          <Link href="/login" className="text-sm underline underline-offset-4">
+            {strings.auth.useDifferentEmail}
+          </Link>
+        </form>
+      ) : (
+        <form action={sendEmailCode} className="space-y-4">
+          <div className="space-y-1">
+            <label htmlFor="code-email" className="text-sm font-medium">
+              {strings.auth.email}
+            </label>
+            <input
+              id="code-email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              className="border-input bg-background h-11 w-full rounded-lg border px-3"
+            />
+            <p className="text-muted-foreground text-sm">{strings.auth.emailCodeHint}</p>
+          </div>
+          <SubmitButton
+            variant="outline"
+            className="h-11 w-full"
+            pendingChildren={strings.auth.sendingCode}
+          >
+            {strings.auth.emailCodeTitle}
+          </SubmitButton>
+        </form>
+      )}
 
       <p className="text-muted-foreground text-sm">{strings.auth.noSignUpHint}</p>
 

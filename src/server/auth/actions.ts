@@ -9,10 +9,10 @@ import { env } from "@/lib/env";
 import { TEST_USER_COOKIE } from "@/lib/test-auth";
 import { getDb } from "@/server/db/client";
 import { appUser } from "@/server/db/schema";
-import { mutate } from "@/server/db/mutate";
 
 import { checkInvite } from "./invite";
 import { requireUser } from "./session";
+import { completeSignIn } from "./sign-in";
 import { createSupabaseServerClient } from "./supabase";
 
 const credentialsSchema = z.object({
@@ -20,9 +20,25 @@ const credentialsSchema = z.object({
   password: z.string().min(1),
 });
 
+const emailSchema = z.object({
+  email: z.email(),
+});
+
+const codeSchema = z.object({
+  code: z.string().trim().min(6).max(10),
+});
+
 const newPasswordSchema = z.object({
   password: z.string().min(8),
 });
+
+/** Holds the address between "email me a code" and the code form (never in a URL). */
+const OTP_EMAIL_COOKIE = "bp_otp_email";
+const OTP_COOKIE_MAX_AGE_SECONDS = 60 * 10;
+
+function appUrl(): string {
+  return env().APP_URL ?? "http://localhost:3000";
+}
 
 async function findByEmail(email: string) {
   const [row] = await getDb().select().from(appUser).where(eq(appUser.email, email)).limit(1);
@@ -36,23 +52,82 @@ export async function signIn(formData: FormData): Promise<void> {
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error || !data.user?.email) redirect("/login?error=invalid_credentials");
+  if (error || !data.user) redirect("/login?error=invalid_credentials");
 
-  const row = await findByEmail(data.user.email);
+  const result = await completeSignIn(supabase, data.user);
+  if (!result.ok) redirect(`/login?error=${result.reason}`);
+
+  redirect("/");
+}
+
+/** Google sign-in (D3). Supabase returns the consent URL; the callback finishes it. */
+export async function signInWithGoogle(): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: new URL("/auth/callback", appUrl()).toString(),
+      skipBrowserRedirect: true,
+    },
+  });
+  if (error || !data.url) redirect("/login?error=oauth");
+
+  redirect(data.url);
+}
+
+/**
+ * Email a 6-digit code (D3). The address is checked against the invite
+ * allowlist first, so an uninvited address is never mailed.
+ */
+export async function sendEmailCode(formData: FormData): Promise<void> {
+  const parsed = emailSchema.safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) redirect("/login?error=invalid");
+
+  const row = await findByEmail(parsed.data.email);
   const outcome = checkInvite(row);
-  if (!outcome.ok || !row) {
-    await supabase.auth.signOut();
-    redirect(`/login?error=${outcome.ok ? "not_invited" : outcome.reason}`);
-  }
+  if (!outcome.ok) redirect(`/login?error=${outcome.reason}`);
 
-  if (!row.authUserId) {
-    await mutate(row, (tx) =>
-      tx.update(appUser).set({ authUserId: data.user.id }).where(eq(appUser.id, row.id)),
-    );
-  }
-  await mutate(row, (tx) =>
-    tx.update(appUser).set({ lastSeenAt: new Date() }).where(eq(appUser.id, row.id)),
-  );
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email: parsed.data.email,
+    options: {
+      shouldCreateUser: false,
+      emailRedirectTo: new URL("/auth/callback", appUrl()).toString(),
+    },
+  });
+  if (error) redirect("/login?error=code_send_failed");
+
+  const store = await cookies();
+  store.set(OTP_EMAIL_COOKIE, parsed.data.email, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: OTP_COOKIE_MAX_AGE_SECONDS,
+    secure: process.env.NODE_ENV === "production",
+  });
+  redirect("/login?sent=1");
+}
+
+/** Verify the emailed code and finish sign-in (03 § Sign-in). */
+export async function verifyEmailCode(formData: FormData): Promise<void> {
+  const parsed = codeSchema.safeParse(Object.fromEntries(formData.entries()));
+  if (!parsed.success) redirect("/login?sent=1&error=invalid_code");
+
+  const store = await cookies();
+  const email = store.get(OTP_EMAIL_COOKIE)?.value;
+  if (!email) redirect("/login?error=code_expired");
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token: parsed.data.code,
+    type: "email",
+  });
+  if (error || !data.user) redirect("/login?sent=1&error=invalid_code");
+
+  const result = await completeSignIn(supabase, data.user);
+  store.delete(OTP_EMAIL_COOKIE);
+  if (!result.ok) redirect(`/login?error=${result.reason}`);
 
   redirect("/");
 }
