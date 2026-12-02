@@ -94,14 +94,13 @@ def delete_audio(paths: list[str], *, base: str, bucket: str, key: str) -> None:
             raise
 
 
-def pending_count(conn) -> int:
-    row = conn.execute(
-        """
-        select count(*) from feedback
-        where transcript is null and audio_path is not null and audio_deleted_at is null
-        """
-    ).fetchone()
-    return int(row[0]) if row else 0
+def mark_audio_missing(conn, feedback_id: str) -> None:
+    """The object is already gone; stop retrying it, keep the transcript null."""
+    with conn.transaction():
+        conn.execute(
+            "update feedback set audio_deleted_at = now() where id = %s",
+            (feedback_id,),
+        )
 
 
 def transcribe_pending(conn, *, base: str, bucket: str, key: str) -> int:
@@ -118,9 +117,34 @@ def transcribe_pending(conn, *, base: str, bucket: str, key: str) -> int:
         return 0
 
     model = load_model()
+    transcribed = 0
     for feedback_id, audio_path in rows:
-        audio = download_audio(base, bucket, key, audio_path)
-        text = transcribe_bytes(model, audio)
+        # One bad recording must not stop the rest of the batch (or retention).
+        try:
+            audio = download_audio(base, bucket, key, audio_path)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                mark_audio_missing(conn, feedback_id)
+                print(f"audio missing {feedback_id}")
+            else:
+                print(f"transcription failed {feedback_id}: HTTP {error.code}")
+            continue
+        except Exception as error:
+            print(f"transcription failed {feedback_id}: {type(error).__name__}")
+            continue
+
+        try:
+            text = transcribe_bytes(model, audio)
+        except Exception as error:
+            print(f"transcription failed {feedback_id}: {type(error).__name__}")
+            continue
+
+        if not text:
+            # Silence or noise: leave the row pending rather than storing an
+            # empty transcript and later deleting the only recording of it.
+            print(f"no speech detected {feedback_id}")
+            continue
+
         with conn.transaction():
             conn.execute(
                 """
@@ -130,9 +154,10 @@ def transcribe_pending(conn, *, base: str, bucket: str, key: str) -> int:
                 """,
                 (text, feedback_id),
             )
+        transcribed += 1
         # Ids only: the transcript is a private voice note (D29).
         print(f"transcribed {feedback_id}")
-    return len(rows)
+    return transcribed
 
 
 def retention_days(conn) -> int:

@@ -167,7 +167,10 @@ jobs:
           path: ~/.cache/huggingface
           key: whisper-small-int8-v1
 
-      - name: Transcribe the fixture and check audio retention
+      - name: Transcribe the synthetic fixture
+        run: python jobs/transcribe.py --fixture tests/fixtures/feedback-synthetic.wav
+
+      - name: Check the transcription batch and audio retention
         env:
           DIRECT_URL: postgresql://postgres@localhost:5432/postgres
         run: python jobs/test_transcribe.py -v
