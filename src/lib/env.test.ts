@@ -30,6 +30,17 @@ describe("parseEnv", () => {
     );
   });
 
+  it("requires APP_URL on Vercel for auth redirects (D3)", () => {
+    expect(() => parseEnv({ ...valid, VERCEL_ENV: "production" })).toThrow(/APP_URL/);
+    expect(
+      parseEnv({
+        ...valid,
+        VERCEL_ENV: "production",
+        APP_URL: "https://bala-palana.vercel.app",
+      }).APP_URL,
+    ).toBe("https://bala-palana.vercel.app");
+  });
+
   it("names the missing variable", () => {
     expect(() => parseEnv({ NEXT_PUBLIC_SUPABASE_ANON_KEY: "x" })).toThrow(
       /NEXT_PUBLIC_SUPABASE_URL/,

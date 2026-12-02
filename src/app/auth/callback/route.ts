@@ -11,16 +11,18 @@ import { createSupabaseServerClient } from "@/server/auth/supabase";
 export async function GET(request: Request): Promise<NextResponse> {
   const url = new URL(request.url);
   const loginUrl = (error: string) => new URL(`/login?error=${error}`, url.origin);
+  // The email magic link shares this route; its failures need their own copy.
+  const flowError = url.searchParams.get("flow") === "email" ? "email_link" : "oauth";
 
   const code = url.searchParams.get("code");
   if (!code || url.searchParams.get("error")) {
-    return NextResponse.redirect(loginUrl("oauth"));
+    return NextResponse.redirect(loginUrl(flowError));
   }
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error || !data.user) {
-    return NextResponse.redirect(loginUrl("oauth"));
+    return NextResponse.redirect(loginUrl(flowError));
   }
 
   const result = await completeSignIn(supabase, data.user);

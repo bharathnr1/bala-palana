@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { OTP_EXPIRY_SECONDS } from "@/lib/auth-constants";
 import { env } from "@/lib/env";
 import { TEST_USER_COOKIE } from "@/lib/test-auth";
 import { getDb } from "@/server/db/client";
@@ -34,7 +35,6 @@ const newPasswordSchema = z.object({
 
 /** Holds the address between "email me a code" and the code form (never in a URL). */
 const OTP_EMAIL_COOKIE = "bp_otp_email";
-const OTP_COOKIE_MAX_AGE_SECONDS = 60 * 10;
 
 function appUrl(): string {
   return env().APP_URL ?? "http://localhost:3000";
@@ -92,7 +92,7 @@ export async function sendEmailCode(formData: FormData): Promise<void> {
     email: parsed.data.email,
     options: {
       shouldCreateUser: false,
-      emailRedirectTo: new URL("/auth/callback", appUrl()).toString(),
+      emailRedirectTo: new URL("/auth/callback?flow=email", appUrl()).toString(),
     },
   });
   if (error) redirect("/login?error=code_send_failed");
@@ -102,7 +102,7 @@ export async function sendEmailCode(formData: FormData): Promise<void> {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    maxAge: OTP_COOKIE_MAX_AGE_SECONDS,
+    maxAge: OTP_EXPIRY_SECONDS,
     secure: process.env.NODE_ENV === "production",
   });
   redirect("/login?sent=1");

@@ -41,7 +41,7 @@ These need a person with the accounts. They are the **H** tasks in [tasks/H.md](
    - *Authentication → Users → Add user*: create the bootstrap admin (email + password, auto-confirm).
 4. A Vercel project linked to the repo (Hobby plan); env vars for Production and Preview (same values, D30); Vercel Authentication on for preview deployments.
 5. *M9:* a Google Cloud OAuth client → Supabase Google provider.
-6. *M9:* a school Gmail account with 2-step verification + app password → Supabase *Auth → SMTP*.
+6. *M9:* a school Gmail account with 2-step verification + app password → Supabase *Auth → SMTP*. Set *Auth → Email → Email OTP expiration* to 600 seconds, matching `OTP_EXPIRY_SECONDS` in `src/lib/auth-constants.ts`.
 7. *M9:* the private ops repo `bharathnr1/bala-palana-ops` and its Actions secrets (`DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `BACKUP_AGE_PUBLIC_KEY`). The public repo holds no production secrets; its CI uses a throwaway Postgres container only.
 8. *M9:* an `age` key pair: the public key goes into the ops-repo secrets; the **private key is kept offline** (password manager + printed copy).
 9. *M9:* reset the database password (it was shared in a chat during setup) and update `DATABASE_URL` / `DIRECT_URL` everywhere.

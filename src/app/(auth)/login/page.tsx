@@ -6,6 +6,7 @@ import { Alert } from "@/components/alert";
 import { PasswordInput } from "@/components/password-input";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { SubmitButton } from "@/components/submit-button";
+import { OTP_EXPIRY_SECONDS } from "@/lib/auth-constants";
 import { env } from "@/lib/env";
 import { strings } from "@/lib/strings";
 import {
@@ -24,6 +25,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_credentials: strings.auth.invalidCredentials,
   invalid: strings.errors.invalidForm,
   oauth: strings.auth.oauthError,
+  email_link: strings.auth.emailLinkError,
   code_send_failed: strings.auth.codeSendFailed,
   invalid_code: strings.auth.invalidCode,
   code_expired: strings.auth.codeExpired,
@@ -107,7 +109,9 @@ export default async function LoginPage({
 
       {showCodeForm ? (
         <form action={verifyEmailCode} className="space-y-4">
-          <p className="text-muted-foreground text-sm">{strings.auth.codeSent}</p>
+          <p className="text-muted-foreground text-sm">
+            {strings.auth.codeSent(OTP_EXPIRY_SECONDS / 60)}
+          </p>
           <div className="space-y-1">
             <label htmlFor="code" className="text-sm font-medium">
               {strings.auth.codeLabel}
