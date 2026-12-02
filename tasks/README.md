@@ -90,13 +90,13 @@ M0-01 → M0-03 → M0-04 → M0-06 → M0-07 → M0-08 → M2-02 → M2-04 → 
 | M7-01 | Fees domain | Feature A | M0-04 | done |
 | M7-02 | Fees UI | Feature A | M7-01, M6-02 | done |
 | **M8** | **Reports, alumni, pilot** ([M8.md](M8.md)) | | | |
-| M8-01 | Child journey report | Feature A | M2-03, M4-03, M6-04 | todo |
-| M8-02 | Remaining reports | Feature B | M3-02, M5-01, M6-04 | todo |
-| M8-03 | Exports | Platform | M8-02 | todo |
-| M8-04 | Alumni | Feature A | M2-01 | todo |
-| M8-05 | Audit viewer and storage usage | Platform | M0-09 | todo |
-| M8-06 | Pilot readiness | QA | M8-01 … M8-05 | todo |
-| M8-07 | User guide | QA | M8-06 | todo |
+| M8-01 | Child journey report | Feature A | M2-03, M4-03, M6-04 | done |
+| M8-02 | Remaining reports | Feature B | M3-02, M5-01, M6-04 | done |
+| M8-03 | Exports | Platform | M8-02 | done |
+| M8-04 | Alumni | Feature A | M2-01 | done |
+| M8-05 | Audit viewer and storage usage | Platform | M0-09 | done |
+| M8-06 | Pilot readiness | QA | M8-01 … M8-05 | done |
+| M8-07 | User guide | QA | M8-06 | done |
 | **M9** | **Go-live** ([M9.md](M9.md)) | | | |
 | M9-01 | Nightly backup, keep-alive, storage check | Platform | M0-11, H6, H7 | done |
 | M9-02 | Nightly transcription + retention | Platform | M1-02, M9-01 | done |
