@@ -1,6 +1,7 @@
 import {
   boolean,
   date,
+  index,
   integer,
   pgTable,
   text,
@@ -35,5 +36,8 @@ export const document = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique("document_file_path_uq").on(table.filePath)],
+  (table) => [
+    unique("document_file_path_uq").on(table.filePath),
+    index("document_child_created_idx").on(table.childId, table.createdAt),
+  ],
 );

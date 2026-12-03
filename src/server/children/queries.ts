@@ -1,17 +1,27 @@
 import "server-only";
 
-import { and, asc, eq, ilike, inArray } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { cache } from "react";
 import { z } from "zod";
 
 import { academicYearOf } from "@/lib/academic-year";
 import type { ChildStage } from "@/lib/children";
-import type { Role } from "@/lib/permissions";
+import { can, type Role } from "@/lib/permissions";
 import { todayISO } from "@/lib/dates";
 import { assertCan } from "@/server/auth/permissions";
 import { getDb } from "@/server/db/client";
-import { child, childGuardian, enrolment, guardian, lookup, setting } from "@/server/db/schema";
+import {
+  child,
+  childGuardian,
+  document,
+  enrolment,
+  guardian,
+  healthProfile,
+  lookup,
+} from "@/server/db/schema";
+import { activeLookups, lookupsOf } from "@/server/lookups";
+import { preferences } from "@/server/settings/queries";
 
 /** Lists are paginated past 50 rows (AGENTS.md § Coding rules). */
 export const CHILDREN_PAGE_SIZE = 50;
@@ -46,6 +56,10 @@ export type ChildProfile = {
   ownEmail: string | null;
   notes: string | null;
   consentGivenAt: Date | null;
+  /** Safety-critical, readable by every adult (D13). */
+  medicalAlerts: string | null;
+  /** The current photo, already filtered for the reader's access. */
+  photo: { filePath: string } | null;
   enrolment: {
     academicYear: string;
     gradeKey: string | null;
@@ -67,19 +81,12 @@ export type LookupOption = { id: string; key: string; label: string };
 
 /**
  * The academic year the list shows grades for: the setting decides the start
- * month (D15). Memoised per request: the profile, duty and report queries each
- * ask for it, and one render should read the setting once.
+ * month (D15). Derived from the cached preferences, so a render reads the
+ * setting at most once and most renders not at all.
  */
 export const currentAcademicYear = cache(async (): Promise<string> => {
-  const [row] = await getDb()
-    .select({ value: setting.value })
-    .from(setting)
-    .where(eq(setting.key, "academic_year_start_month"))
-    .limit(1);
-
-  const startMonth =
-    typeof row?.value === "number" && row.value >= 1 && row.value <= 12 ? row.value : 6;
-  return academicYearOf(todayISO(), startMonth);
+  const { academicYearStartMonth } = await preferences();
+  return academicYearOf(todayISO(), academicYearStartMonth);
 });
 
 /** Active options for the filters and the form (D7: code refers to `key`). */
@@ -88,14 +95,9 @@ export async function childLookups(): Promise<{
   groups: LookupOption[];
   relations: LookupOption[];
 }> {
-  const rows = await getDb()
-    .select({ id: lookup.id, kind: lookup.kind, key: lookup.key, label: lookup.label })
-    .from(lookup)
-    .where(eq(lookup.active, true))
-    .orderBy(asc(lookup.sort), asc(lookup.label));
-
+  const rows = await activeLookups();
   const ofKind = (kind: string) =>
-    rows.filter((row) => row.kind === kind).map(({ id, key, label }) => ({ id, key, label }));
+    lookupsOf(rows, kind).map(({ id, key, label }) => ({ id, key, label }));
 
   return { grades: ofKind("grade"), groups: ofKind("group"), relations: ofKind("relation") };
 }
@@ -204,6 +206,7 @@ export async function getChild(user: { role: Role }, id: string): Promise<ChildP
   const grade = alias(lookup, "grade");
   const group = alias(lookup, "group");
   const relation = alias(lookup, "relation");
+  const photoDocument = alias(document, "photo_document");
 
   const [row] = await getDb()
     .select({
@@ -219,6 +222,8 @@ export async function getChild(user: { role: Role }, id: string): Promise<ChildP
       ownEmail: child.ownEmail,
       notes: child.notes,
       consentGivenAt: child.consentGivenAt,
+      medicalAlerts: healthProfile.medicalAlerts,
+      photoFilePath: photoDocument.filePath,
       academicYear: enrolment.academicYear,
       gradeKey: grade.key,
       gradeLabel: grade.label,
@@ -244,6 +249,15 @@ export async function getChild(user: { role: Role }, id: string): Promise<ChildP
     )
     .leftJoin(guardian, eq(guardian.id, childGuardian.guardianId))
     .leftJoin(relation, eq(relation.id, childGuardian.relationId))
+    .leftJoin(healthProfile, eq(healthProfile.childId, child.id))
+    .leftJoin(
+      photoDocument,
+      and(
+        eq(photoDocument.id, child.photoDocumentId),
+        isNull(photoDocument.deletedAt),
+        can(user, "restricted.read") ? undefined : eq(photoDocument.restricted, false),
+      ),
+    )
     .where(eq(child.id, parsed.data))
     .limit(1);
 
@@ -262,6 +276,8 @@ export async function getChild(user: { role: Role }, id: string): Promise<ChildP
     ownEmail: row.ownEmail,
     notes: row.notes,
     consentGivenAt: row.consentGivenAt,
+    medicalAlerts: row.medicalAlerts?.trim() || null,
+    photo: row.photoFilePath ? { filePath: row.photoFilePath } : null,
     enrolment: row.academicYear
       ? {
           academicYear: row.academicYear,

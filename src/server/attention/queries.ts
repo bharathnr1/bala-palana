@@ -9,6 +9,7 @@ import { currentAcademicYear } from "@/server/children/queries";
 import { getDb } from "@/server/db/client";
 import { appUser, child, enrolment, lookup } from "@/server/db/schema";
 import { vNeedsAttention } from "@/server/db/schema/views";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 
 export const ATTENTION_REASONS = [
   "overdue_follow_ups",
@@ -113,11 +114,10 @@ export async function attentionFilterOptions(user: SessionUser): Promise<{
 }> {
   assertCan(user, "report.attention");
 
-  const gradeRows = await getDb()
-    .select({ id: lookup.id, label: lookup.label })
-    .from(lookup)
-    .where(and(eq(lookup.kind, "grade"), eq(lookup.active, true)))
-    .orderBy(asc(lookup.sort), asc(lookup.label));
+  const gradeRows = lookupsOf(await activeLookups(), "grade").map(({ id, label }) => ({
+    id,
+    label,
+  }));
 
   const authorRows = await getDb()
     .select({ id: appUser.id, label: appUser.name })

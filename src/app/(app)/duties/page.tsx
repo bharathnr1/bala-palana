@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { DutiesScreen } from "@/features/duties/duties-screen";
-import { ensureWindow } from "@/lib/cycles";
+import { cyclePeriods, ensureWindow, periodsOverlap } from "@/lib/cycles";
 import { todayISO } from "@/lib/dates";
 import { can } from "@/lib/permissions";
 import { strings } from "@/lib/strings";
@@ -32,17 +32,32 @@ export default async function DutiesPage({
   const canWrite = can(user, "duty.write");
   const today = todayISO();
 
-  let cycles = await listCycles(user);
-  if (canWrite) {
-    const settings = await preferences();
+  const [cycles, settings] = await Promise.all([
+    listCycles(user),
+    canWrite ? preferences() : Promise.resolve(null),
+  ]);
+
+  // `listCycles` already has the whole calendar, so a filled window needs no
+  // transaction. Opening `ensureCycles` unconditionally cost BEGIN, set_config,
+  // a SELECT and COMMIT on every board view.
+  let currentCycles = cycles;
+  if (canWrite && settings) {
     const window = ensureWindow(today);
-    if ((await ensureCycles(user, settings.cycleRule, window.startOn, window.endOn)) > 0) {
-      cycles = await listCycles(user);
+    const periods = cyclePeriods(settings.cycleRule, window.startOn, window.endOn);
+    const hasMissing = periods.some(
+      (period) => !cycles.some((row) => periodsOverlap(period, row)),
+    );
+    if (
+      hasMissing &&
+      (await ensureCycles(user, settings.cycleRule, window.startOn, window.endOn)) > 0
+    ) {
+      currentCycles = await listCycles(user);
     }
   }
 
   const requested = first(params.cycle);
-  const selected = cycles.find((row) => row.id === requested) ?? cycleForDate(cycles, today);
+  const selected =
+    currentCycles.find((row) => row.id === requested) ?? cycleForDate(currentCycles, today);
 
   const [board, duties, picker] = await Promise.all([
     selected ? dutyBoard(user, selected.id) : Promise.resolve([]),

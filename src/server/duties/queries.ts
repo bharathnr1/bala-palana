@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { assertCan } from "@/server/auth/permissions";
@@ -8,6 +8,7 @@ import type { SessionUser } from "@/server/auth/session";
 import { currentAcademicYear } from "@/server/children/queries";
 import { getDb } from "@/server/db/client";
 import { child, cycle, enrolment, lookup, team, teamMember } from "@/server/db/schema";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 
 export type CycleStatus = (typeof cycle.$inferSelect)["status"];
 
@@ -60,11 +61,8 @@ export async function listCycles(user: SessionUser): Promise<BoardCycle[]> {
 export async function dutyChoices(user: SessionUser): Promise<DutyChoice[]> {
   assertCan(user, "duty.read");
 
-  return getDb()
-    .select({ id: lookup.id, label: lookup.label })
-    .from(lookup)
-    .where(and(eq(lookup.kind, "duty"), eq(lookup.active, true)))
-    .orderBy(asc(lookup.sort), asc(lookup.label));
+  const rows = lookupsOf(await activeLookups(), "duty");
+  return rows.map(({ id, label }) => ({ id, label }));
 }
 
 /**
@@ -76,70 +74,61 @@ export async function dutyBoard(user: SessionUser, cycleId: string): Promise<Boa
   const academicYear = await currentAcademicYear();
   const grade = alias(lookup, "grade");
 
-  const teams = await getDb()
+  const rows = await getDb()
     .select({
-      id: team.id,
+      teamId: team.id,
       dutyId: team.dutyId,
       dutyLabel: lookup.label,
       label: team.label,
       sort: team.sort,
-    })
-    .from(team)
-    .leftJoin(lookup, eq(lookup.id, team.dutyId))
-    .where(eq(team.cycleId, cycleId))
-    .orderBy(asc(team.sort), asc(team.createdAt));
-
-  if (teams.length === 0) return [];
-
-  const members = await getDb()
-    .select({
       memberId: teamMember.id,
-      teamId: teamMember.teamId,
-      childId: teamMember.childId,
+      childId: child.id,
       childName: child.fullName,
       gradeLabel: grade.label,
       role: teamMember.role,
       fromOn: teamMember.fromOn,
       toOn: teamMember.toOn,
     })
-    .from(teamMember)
-    .innerJoin(child, eq(child.id, teamMember.childId))
+    .from(team)
+    .leftJoin(lookup, eq(lookup.id, team.dutyId))
+    .leftJoin(teamMember, eq(teamMember.teamId, team.id))
+    .leftJoin(child, eq(child.id, teamMember.childId))
     .leftJoin(
       enrolment,
       and(eq(enrolment.childId, child.id), eq(enrolment.academicYear, academicYear)),
     )
     .leftJoin(grade, eq(grade.id, enrolment.gradeId))
-    .where(
-      inArray(
-        teamMember.teamId,
-        teams.map((row) => row.id),
-      ),
-    )
-    .orderBy(asc(teamMember.role), asc(child.fullName));
+    .where(eq(team.cycleId, cycleId))
+    .orderBy(asc(team.sort), asc(team.createdAt), asc(teamMember.role), asc(child.fullName));
 
-  const byTeam = new Map<string, BoardMember[]>();
-  for (const row of members) {
-    const list = byTeam.get(row.teamId) ?? [];
-    list.push({
-      memberId: row.memberId,
-      childId: row.childId,
-      childName: row.childName,
-      gradeLabel: row.gradeLabel,
-      role: row.role,
-      fromOn: row.fromOn,
-      toOn: row.toOn,
-    });
-    byTeam.set(row.teamId, list);
+  const byTeam = new Map<string, BoardTeam>();
+  for (const row of rows) {
+    let board = byTeam.get(row.teamId);
+    if (!board) {
+      board = {
+        id: row.teamId,
+        dutyId: row.dutyId,
+        dutyLabel: row.dutyLabel ?? "",
+        label: row.label ?? "Team",
+        sort: row.sort,
+        members: [],
+      };
+      byTeam.set(row.teamId, board);
+    }
+    if (row.memberId && row.childId && row.childName !== null && row.role) {
+      board.members.push({
+        memberId: row.memberId,
+        childId: row.childId,
+        childName: row.childName,
+        gradeLabel: row.gradeLabel,
+        role: row.role,
+        fromOn: row.fromOn,
+        toOn: row.toOn,
+      });
+    }
   }
 
-  return teams.map((row) => ({
-    id: row.id,
-    dutyId: row.dutyId,
-    dutyLabel: row.dutyLabel ?? "",
-    label: row.label ?? "Team",
-    sort: row.sort,
-    members: byTeam.get(row.id) ?? [],
-  }));
+  return [...byTeam.values()];
 }
 
 export type OnDutyMember = {

@@ -16,6 +16,7 @@ import { strings } from "@/lib/strings";
 import { action, type ActionResult } from "@/server/auth/action";
 import { AppError } from "@/server/auth/errors";
 import { assertCan } from "@/server/auth/permissions";
+import { expireTag } from "@/server/cache";
 import { mutate } from "@/server/db/mutate";
 import { getDb } from "@/server/db/client";
 import { appUser, lookup, setting } from "@/server/db/schema";
@@ -194,6 +195,7 @@ const addLookup = action(addLookupInput, async (input, user) => {
       if (!created) throw new AppError("INVALID", strings.errors.unexpected);
       return created.id;
     });
+    expireTag("lookups");
     revalidatePath("/settings");
     return id;
   } catch (error) {
@@ -209,6 +211,7 @@ const renameLookup = action(renameLookupInput, async (input, user) => {
   await mutate(user, async (tx) => {
     await tx.update(lookup).set({ label: input.label }).where(eq(lookup.id, input.id));
   });
+  expireTag("lookups");
   revalidatePath("/settings");
   return input.id;
 });
@@ -223,6 +226,7 @@ const setLookupActive = action(setLookupActiveInput, async (input, user) => {
   await mutate(user, async (tx) => {
     await tx.update(lookup).set({ active: input.active }).where(eq(lookup.id, input.id));
   });
+  expireTag("lookups");
   revalidatePath("/settings");
   return input.id;
 });
@@ -263,6 +267,7 @@ const moveLookup = action(moveLookupInput, async (input, user) => {
     }
   });
 
+  expireTag("lookups");
   revalidatePath("/settings");
   return input.id;
 });
@@ -298,6 +303,7 @@ const savePreferences = action(preferencesInput, async (input, user) => {
     }
   });
 
+  expireTag("settings");
   revalidatePath("/settings");
   return values;
 });

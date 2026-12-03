@@ -1,4 +1,4 @@
-import { boolean, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { child } from "./children";
 import { lookup } from "./lookup";
@@ -34,5 +34,8 @@ export const childGuardian = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [primaryKey({ columns: [table.childId, table.guardianId] })],
+  (table) => [
+    primaryKey({ columns: [table.childId, table.guardianId] }),
+    index("child_guardian_guardian_idx").on(table.guardianId),
+  ],
 );

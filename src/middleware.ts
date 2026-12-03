@@ -20,9 +20,10 @@ function loginRedirect(request: NextRequest): NextResponse {
  * stays on the edge runtime; `requireUser()` does the allowlist check.
  *
  * `getSession()` reads the cookie and only calls the Auth server when the
- * access token needs refreshing. `requireUser()` verifies the token with
- * `getUser()` on every page and action, so doing it here too would double the
- * Auth round trips on every request and every prefetch.
+ * access token needs refreshing. `requireUser()` verifies the token's
+ * signature (locally via JWKS where the project uses asymmetric keys) on every
+ * page and action, so doing it here too would double the work on every request
+ * and every prefetch.
  */
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (isPublic(request.nextUrl.pathname)) return NextResponse.next();

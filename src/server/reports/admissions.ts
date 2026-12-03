@@ -9,6 +9,7 @@ import type { SessionUser } from "@/server/auth/session";
 import { currentAcademicYear } from "@/server/children/queries";
 import { getDb } from "@/server/db/client";
 import { admission, child, lookup } from "@/server/db/schema";
+import { activeLookups, lookupIdOf, lookupsOf } from "@/server/lookups";
 import { preferences } from "@/server/settings/queries";
 
 export type FunnelFilters = {
@@ -42,19 +43,9 @@ export async function admissionFunnelReport(
   const joins = [eq(admission.statusId, lookup.id)];
 
   if (filters.sourceKey) {
-    const [source] = await getDb()
-      .select({ id: lookup.id })
-      .from(lookup)
-      .where(
-        and(
-          eq(lookup.kind, "admission_source"),
-          eq(lookup.key, filters.sourceKey),
-          eq(lookup.active, true),
-        ),
-      )
-      .limit(1);
+    const sourceId = lookupIdOf(await activeLookups(), "admission_source", filters.sourceKey);
     // An unknown source matches nothing rather than being ignored.
-    joins.push(source ? eq(admission.sourceId, source.id) : sql`false`);
+    joins.push(sourceId ? eq(admission.sourceId, sourceId) : sql`false`);
   }
 
   if (filters.academicYear && YEAR_PATTERN.test(filters.academicYear)) {
@@ -101,17 +92,10 @@ export type FunnelFilterOptions = {
 export async function funnelFilterOptions(user: SessionUser): Promise<FunnelFilterOptions> {
   assertCan(user, "report.read");
 
-  const [sources, current] = await Promise.all([
-    getDb()
-      .select({ key: lookup.key, label: lookup.label })
-      .from(lookup)
-      .where(and(eq(lookup.kind, "admission_source"), eq(lookup.active, true)))
-      .orderBy(asc(lookup.sort)),
-    currentAcademicYear(),
-  ]);
+  const [rows, current] = await Promise.all([activeLookups(), currentAcademicYear()]);
 
   return {
-    sources,
+    sources: lookupsOf(rows, "admission_source").map(({ key, label }) => ({ key, label })),
     years: [0, -1, -2].map((by) => shiftAcademicYear(current, by)),
   };
 }

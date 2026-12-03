@@ -66,20 +66,25 @@ export const enrolment = pgTable(
   (table) => [
     unique("enrolment_child_year_uq").on(table.childId, table.academicYear),
     check("enrolment_academic_year_check", sql`${table.academicYear} ~ '^\\d{4}-\\d{2}$'`),
+    index("enrolment_year_grade_idx").on(table.academicYear, table.gradeId),
   ],
 );
 
 /** Schools she attended before the gurukula. */
-export const educationHistory = pgTable("education_history", {
-  id: uuid().primaryKey().defaultRandom(),
-  childId: uuid()
-    .notNull()
-    .references(() => child.id),
-  school: text().notNull(),
-  fromYear: integer(),
-  toYear: integer(),
-  gradeReached: text(),
-  note: text(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+export const educationHistory = pgTable(
+  "education_history",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    childId: uuid()
+      .notNull()
+      .references(() => child.id),
+    school: text().notNull(),
+    fromYear: integer(),
+    toYear: integer(),
+    gradeReached: text(),
+    note: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("education_history_child_idx").on(table.childId)],
+);

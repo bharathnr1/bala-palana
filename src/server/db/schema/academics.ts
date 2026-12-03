@@ -53,5 +53,11 @@ export const assessment = pgTable(
       sql`${table.maxMarks} is null or ${table.marks} is null or ${table.marks} <= ${table.maxMarks}`,
     ),
     index("assessment_child_year_idx").on(table.childId, table.academicYear),
+    index("assessment_class_idx").on(
+      table.academicYear,
+      table.gradeId,
+      table.termId,
+      table.subjectId,
+    ),
   ],
 );
