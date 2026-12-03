@@ -8,6 +8,7 @@ Only what a technical decision can't settle. Everything else is decided in [desi
 2. **Consent:** can the gurukula collect a signed consent form from each parent or guardian? The DPDP Act 2023 requires it before child data goes in.
 3. **People:** who are the coordinators and trustees who need accounts? Who approves features and gives feedback?
 4. **Call transcript:** something was described as "a separate unit, additional CHO". What does "CHO" refer to?
+5. **Data region:** the Supabase project is measured in `ap-southeast-1` (Singapore), while the design assumes Mumbai and data staying in India. Confirm that is acceptable under the DPDP Act 2023, or plan a migration to a Mumbai project; functions currently run in `sin1` to match the database.
 
 ## Defaults to confirm
 
