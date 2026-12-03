@@ -99,7 +99,7 @@ export function FollowUpList({
                   key={rowKey(row)}
                   className="flex items-start gap-2 rounded-xl border border-border p-3"
                 >
-                  <Link href={rowHref(row)} className="min-w-0 flex-1 space-y-0.5">
+                  <Link href={rowHref(row)} prefetch={false} className="min-w-0 flex-1 space-y-0.5">
                     <span className="block truncate font-medium">{row.childName}</span>
                     <span className="block truncate text-sm text-muted-foreground">
                       {[row.categoryLabel, row.note].filter(Boolean).join(" · ")}

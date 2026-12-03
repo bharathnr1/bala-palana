@@ -32,6 +32,7 @@ function Card({ card, statusLabel }: { card: AdmissionCard; statusLabel: string 
   return (
     <Link
       href={`/admissions/${card.id}`}
+      prefetch={false}
       aria-label={strings.admissions.board.cardLabel(card.childName, statusLabel)}
       className="block space-y-1 rounded-xl border border-border bg-background p-3 hover:bg-muted"
     >

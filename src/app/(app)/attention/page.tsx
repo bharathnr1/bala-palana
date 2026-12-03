@@ -112,6 +112,7 @@ export default async function AttentionPage({
             <li key={row.childId}>
               <Link
                 href={`/children/${row.childId}?tab=journey`}
+                prefetch={false}
                 className="block space-y-1.5 rounded-xl border border-border p-3 hover:bg-muted/50"
               >
                 <span className="flex items-baseline justify-between gap-2">

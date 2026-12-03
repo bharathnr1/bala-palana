@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, asc, eq, ilike, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { cache } from "react";
 import { z } from "zod";
 
 import { academicYearOf } from "@/lib/academic-year";
@@ -64,8 +65,12 @@ export type ChildProfile = {
 
 export type LookupOption = { id: string; key: string; label: string };
 
-/** The academic year the list shows grades for: the setting decides the start month (D15). */
-export async function currentAcademicYear(): Promise<string> {
+/**
+ * The academic year the list shows grades for: the setting decides the start
+ * month (D15). Memoised per request: the profile, duty and report queries each
+ * ask for it, and one render should read the setting once.
+ */
+export const currentAcademicYear = cache(async (): Promise<string> => {
   const [row] = await getDb()
     .select({ value: setting.value })
     .from(setting)
@@ -75,7 +80,7 @@ export async function currentAcademicYear(): Promise<string> {
   const startMonth =
     typeof row?.value === "number" && row.value >= 1 && row.value <= 12 ? row.value : 6;
   return academicYearOf(todayISO(), startMonth);
-}
+});
 
 /** Active options for the filters and the form (D7: code refers to `key`). */
 export async function childLookups(): Promise<{
