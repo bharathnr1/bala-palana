@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /** Feedback voice notes stop at three minutes (M1-02, 04-ui-spec § RecordButton). */
 export const MAX_FEEDBACK_SECONDS = 180;
 
@@ -10,18 +8,30 @@ export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
  * What the recorder knows about the page it was opened from, stored as JSON in
  * `feedback.page_context` so the admin sees where the note came from (M1-02).
  */
-export const pageContextSchema = z.object({
-  route: z.string().min(1).max(300),
-  childId: z.uuid().optional(),
-});
-export type PageContext = z.infer<typeof pageContextSchema>;
+export type PageContext = { route: string; childId?: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Hand-rolled because this module is imported by the recorder on every screen:
+ * a schema library here put ~30 KB gzipped of validation into the shared client
+ * bundle. Server actions still validate their own inputs with Zod.
+ */
+function parsePageContext(raw: unknown): PageContext | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { route, childId } = raw as { route?: unknown; childId?: unknown };
+  if (typeof route !== "string" || route.length === 0 || route.length > 300) return undefined;
+  if (childId === undefined) return { route };
+  if (typeof childId !== "string" || !UUID.test(childId)) return undefined;
+  return { route, childId };
+}
 
 /** The readable route for a stored page context; old plain paths still work. */
 export function pageContextLabel(value: string | null | undefined): string {
   if (!value) return "";
   try {
-    const parsed = pageContextSchema.safeParse(JSON.parse(value));
-    if (parsed.success) return parsed.data.route;
+    const parsed = parsePageContext(JSON.parse(value));
+    if (parsed) return parsed.route;
   } catch {
     // Not JSON: fall through to the value as stored.
   }

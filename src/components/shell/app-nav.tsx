@@ -1,8 +1,7 @@
 "use client";
 
 import { Ellipsis, X } from "lucide-react";
-import { useLinkStatus } from "next/link";
-import { AppLink as Link } from "@/components/app-link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -13,6 +12,14 @@ import { strings } from "@/lib/strings";
 
 import { NAV_ICONS } from "./nav-icon";
 
+/**
+ * Navigation links keep Next's default prefetch on purpose: each item is one
+ * bounded destination, and the prefetch warms that route's serverless function
+ * and caches its shell (the `loading.tsx` boundary) before the tap. A cold
+ * function takes seconds to boot, so this is what makes a tap feel instant.
+ * List rows use `AppLink`, which keeps prefetch off — 50 rows must not become
+ * 50 server renders.
+ */
 function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }

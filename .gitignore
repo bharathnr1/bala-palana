@@ -34,3 +34,4 @@ test-results/
 
 # Python bytecode from the nightly transcription job
 __pycache__/
+.vercel
