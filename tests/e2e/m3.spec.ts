@@ -53,10 +53,15 @@ test("a coordinator swaps a child mid-cycle and the lookup follows the dates", a
   // A fresh team under the first duty — the one the lookup defaults to — with
   // both children in it. The new team sorts last within that duty's section.
   const firstDuty = page.locator("section[aria-labelledby^='duty-']").first();
+  const teamCards = firstDuty.locator("section[aria-label]");
+  const teamsBefore = await teamCards.count();
   await firstDuty.getByRole("button", { name: "＋ Team" }).click();
-  // Pin the new team by its label at once: the two browser projects share one
-  // database, so "the last card" can point at the other project's team later.
-  const teamLabel = await firstDuty.locator("section[aria-label]").last().getAttribute("aria-label");
+  // Wait for the new card before reading its label; the click only starts the
+  // server action. Pin the team by label at once: the two browser projects
+  // share one database, so "the last card" can point at the other project's
+  // team later.
+  await expect(teamCards).toHaveCount(teamsBefore + 1);
+  const teamLabel = await teamCards.last().getAttribute("aria-label");
   if (!teamLabel) throw new Error("the new team has no label");
   const team = page.locator(`section[aria-label="${teamLabel}"]`);
   await expect(team).toBeVisible();

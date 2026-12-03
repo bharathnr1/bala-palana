@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { strings } from "@/lib/strings";
@@ -9,6 +9,7 @@ import { assertCan, can } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { assessment, child, enrolment, entry, lookup } from "@/server/db/schema";
+import { activeLookups, lookupIdOf, lookupsOf } from "@/server/lookups";
 
 const grade = alias(lookup, "grade");
 const term = alias(lookup, "term");
@@ -120,13 +121,9 @@ export async function listChildAssessments(
 }
 
 async function lookupId(kind: string, key: string): Promise<string> {
-  const [row] = await getDb()
-    .select({ id: lookup.id })
-    .from(lookup)
-    .where(and(eq(lookup.kind, kind), eq(lookup.key, key), eq(lookup.active, true)))
-    .limit(1);
-  if (!row) throw new AppError("INVALID", strings.academics.errors.unknownClass);
-  return row.id;
+  const id = lookupIdOf(await activeLookups(), kind, key);
+  if (!id) throw new AppError("INVALID", strings.academics.errors.unknownClass);
+  return id;
 }
 
 /**
@@ -235,17 +232,13 @@ export type AssessmentOptions = {
 export async function assessmentOptions(user: SessionUser): Promise<AssessmentOptions> {
   assertCan(user, "assessment.read");
 
-  const rows = await getDb()
-    .select({ kind: lookup.kind, key: lookup.key, label: lookup.label })
-    .from(lookup)
-    .where(and(eq(lookup.active, true), inArray(lookup.kind, ["grade", "term", "subject"])))
-    .orderBy(asc(lookup.kind), asc(lookup.sort));
+  const rows = await activeLookups();
+  const ofKind = (kind: string) =>
+    lookupsOf(rows, kind).map(({ key, label }) => ({ key, label }));
 
   return {
-    grades: rows.filter((row) => row.kind === "grade").map(({ key, label }) => ({ key, label })),
-    terms: rows.filter((row) => row.kind === "term").map(({ key, label }) => ({ key, label })),
-    subjects: rows
-      .filter((row) => row.kind === "subject")
-      .map(({ key, label }) => ({ key, label })),
+    grades: ofKind("grade"),
+    terms: ofKind("term"),
+    subjects: ofKind("subject"),
   };
 }

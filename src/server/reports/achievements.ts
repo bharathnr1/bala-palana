@@ -5,8 +5,9 @@ import { and, asc, count, desc, eq } from "drizzle-orm";
 import { assertCan } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
-import { child, lookup } from "@/server/db/schema";
+import { child } from "@/server/db/schema";
 import { vAchievements } from "@/server/db/schema/views";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 
 /** Lists are paginated past 50 rows (AGENTS.md § Coding rules). */
 export const ACHIEVEMENT_REPORT_PAGE_SIZE = 50;
@@ -143,27 +144,17 @@ export async function achievementFilterOptions(
 ): Promise<AchievementFilterOptions> {
   assertCan(user, "report.read");
 
-  const [years, lookups] = await Promise.all([
+  const [years, rows] = await Promise.all([
     getDb()
       .selectDistinct({ academicYear: vAchievements.academicYear })
       .from(vAchievements)
       .orderBy(desc(vAchievements.academicYear)),
-    getDb()
-      .select({ kind: lookup.kind, label: lookup.label })
-      .from(lookup)
-      .where(and(eq(lookup.active, true), eq(lookup.kind, "achievement_level")))
-      .orderBy(asc(lookup.sort)),
+    activeLookups(),
   ]);
-
-  const areas = await getDb()
-    .select({ label: lookup.label })
-    .from(lookup)
-    .where(and(eq(lookup.active, true), eq(lookup.kind, "skill_area")))
-    .orderBy(asc(lookup.sort));
 
   return {
     years: years.map((row) => row.academicYear),
-    levels: lookups.filter((row) => row.kind === "achievement_level").map((row) => row.label),
-    areas: areas.map((row) => row.label),
+    levels: lookupsOf(rows, "achievement_level").map((row) => row.label),
+    areas: lookupsOf(rows, "skill_area").map((row) => row.label),
   };
 }

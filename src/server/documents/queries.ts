@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, isNull, lt } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -10,6 +10,7 @@ import { assertCan, can } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { appUser, child, document, lookup } from "@/server/db/schema";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 import { createDownloadUrl, STORAGE_BUCKETS } from "@/server/storage";
 
 const kind = alias(lookup, "kind");
@@ -51,11 +52,7 @@ function isUuid(value: string): boolean {
 export async function documentKinds(user: SessionUser): Promise<DocumentKind[]> {
   assertCan(user, "child.read");
 
-  const rows = await getDb()
-    .select({ key: lookup.key, label: lookup.label, meta: lookup.meta })
-    .from(lookup)
-    .where(and(eq(lookup.kind, "document_kind"), eq(lookup.active, true)))
-    .orderBy(asc(lookup.sort));
+  const rows = lookupsOf(await activeLookups(), "document_kind");
 
   return rows
     .map((row) => ({
@@ -139,26 +136,16 @@ export async function getDocumentUrl(user: SessionUser, id: string): Promise<str
   return createDownloadUrl(STORAGE_BUCKETS.childFiles, row.filePath);
 }
 
-/** The profile photo, if the child has one the reader may see. */
-export async function getChildPhotoUrl(user: SessionUser, childId: string): Promise<string | null> {
+/**
+ * Signs the photo the profile query already selected. A missing object must not
+ * break the profile; the initials fallback stays.
+ */
+export async function signChildPhoto(
+  user: SessionUser,
+  photo: { filePath: string } | null,
+): Promise<string | null> {
   assertCan(user, "child.read");
-  if (!isUuid(childId)) return null;
-
-  const [row] = await getDb()
-    .select({ photoDocumentId: child.photoDocumentId })
-    .from(child)
-    .where(eq(child.id, childId))
-    .limit(1);
-  if (!row?.photoDocumentId) return null;
-
-  const [photo] = await getDb()
-    .select({ filePath: document.filePath, restricted: document.restricted })
-    .from(document)
-    .where(and(eq(document.id, row.photoDocumentId), isNull(document.deletedAt)))
-    .limit(1);
   if (!photo) return null;
-  if (photo.restricted && !can(user, "restricted.read")) return null;
 
-  // A missing object must not break the profile; the initials fallback stays.
   return createDownloadUrl(STORAGE_BUCKETS.childFiles, photo.filePath).catch(() => null);
 }

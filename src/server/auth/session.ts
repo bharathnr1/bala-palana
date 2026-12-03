@@ -86,12 +86,18 @@ export const requireUser = cache(async (): Promise<SessionUser> => {
   if (env().AUTH_MODE === "test") return testModeUser();
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser();
-  if (!authUser?.email) redirect("/login");
+  // `getClaims()` verifies the access token's signature and expiry locally
+  // against the project's JWKS (cached per instance), instead of calling the
+  // Auth server on every page and action. A project on a legacy symmetric
+  // secret falls back to `getUser()` inside the SDK, so verification is never
+  // weaker than before.
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const email = claims?.email;
+  const authUserId = claims?.sub;
+  if (error || !email || !authUserId) redirect("/login");
 
-  const row = await findByEmail(authUser.email);
+  const row = await findByEmail(email);
   if (!row) {
     await supabase.auth.signOut();
     redirect("/login?error=not_invited");
@@ -105,7 +111,7 @@ export const requireUser = cache(async (): Promise<SessionUser> => {
 
   if (!row.authUserId) {
     await mutate(row, (tx) =>
-      tx.update(appUser).set({ authUserId: authUser.id }).where(eq(appUser.id, row.id)),
+      tx.update(appUser).set({ authUserId }).where(eq(appUser.id, row.id)),
     );
   }
 

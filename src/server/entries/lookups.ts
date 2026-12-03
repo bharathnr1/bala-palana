@@ -1,11 +1,8 @@
 import "server-only";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
-
 import { assertCan, can } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
-import { getDb } from "@/server/db/client";
-import { lookup } from "@/server/db/schema";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 
 import { categoryFlags } from "./categories";
 
@@ -38,11 +35,7 @@ const TAG_CATEGORIES = "categories";
 export async function entryCategories(user: SessionUser): Promise<ObserveCategory[]> {
   assertCan(user, "child.read");
 
-  const rows = await getDb()
-    .select({ id: lookup.id, key: lookup.key, label: lookup.label, meta: lookup.meta })
-    .from(lookup)
-    .where(and(eq(lookup.kind, "entry_category"), eq(lookup.active, true)))
-    .orderBy(asc(lookup.sort), asc(lookup.label));
+  const rows = lookupsOf(await activeLookups(), "entry_category");
 
   return rows
     .map((row) => ({ id: row.id, key: row.key, label: row.label, ...categoryFlags(row.meta) }))
@@ -63,46 +56,20 @@ function stringList(value: unknown): string[] | null {
 export async function observeLookups(user: SessionUser): Promise<ObserveLookups> {
   assertCan(user, "entry.create");
 
-  const rows = await getDb()
-    .select({
-      id: lookup.id,
-      kind: lookup.kind,
-      key: lookup.key,
-      label: lookup.label,
-      meta: lookup.meta,
-    })
-    .from(lookup)
-    .where(
-      and(
-        eq(lookup.active, true),
-        inArray(lookup.kind, [
-          "entry_category",
-          "tag",
-          "subject",
-          "skill_area",
-          "achievement_level",
-          "achievement_result",
-        ]),
-      ),
-    )
-    .orderBy(asc(lookup.sort), asc(lookup.label));
-
+  const rows = await activeLookups();
   const ofKind = (kind: string) =>
-    rows.filter((row) => row.kind === kind).map(({ id, key, label }) => ({ id, key, label }));
+    lookupsOf(rows, kind).map(({ id, key, label }) => ({ id, key, label }));
 
-  const categories = rows
-    .filter((row) => row.kind === "entry_category")
+  const categories = lookupsOf(rows, "entry_category")
     .map((row) => ({ id: row.id, key: row.key, label: row.label, ...categoryFlags(row.meta) }))
     .filter((row) => !row.restricted || can(user, "restricted.read"));
 
-  const tags = rows
-    .filter((row) => row.kind === "tag")
-    .map((row) => ({
-      id: row.id,
-      key: row.key,
-      label: row.label,
-      categories: stringList(row.meta[TAG_CATEGORIES]),
-    }));
+  const tags = lookupsOf(rows, "tag").map((row) => ({
+    id: row.id,
+    key: row.key,
+    label: row.label,
+    categories: stringList(row.meta[TAG_CATEGORIES]),
+  }));
 
   return {
     categories,

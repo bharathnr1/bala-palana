@@ -1,11 +1,11 @@
 import "server-only";
 
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import { cache } from "react";
 
 import type { Role } from "@/lib/permissions";
 import { DEFAULT_PREFERENCES, SETTING_KEYS, type Preferences } from "@/lib/settings";
 import { assertCan } from "@/server/auth/permissions";
+import { sharedQuery } from "@/server/cache";
 import { getDb } from "@/server/db/client";
 import { appUser, lookup, setting } from "@/server/db/schema";
 
@@ -97,13 +97,16 @@ async function readPreferences(): Promise<Preferences> {
 }
 
 /**
- * The four settings, memoised per request. The journey tab, the child report
- * and the duty board each read them more than once per render. A mutation must
- * not read a setting, change it and read it again in the same request: the
- * second read is the memoised pre-change value. The revalidated next request
- * sees the new one.
+ * The four settings, cached across requests and memoised per request. The
+ * journey tab, the child report and the duty board each read them more than
+ * once per render. Settings saves expire the `settings` tag.
  */
-export const preferences = cache(readPreferences);
+export const preferences = sharedQuery(
+  readPreferences,
+  ["settings", "preferences"],
+  ["settings"],
+  3600,
+);
 
 /** The settings screen's read. Same data as `preferences()`, behind the permission. */
 export async function getPreferences(user: { role: Role }): Promise<Preferences> {

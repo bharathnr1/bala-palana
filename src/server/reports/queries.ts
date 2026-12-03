@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { assertCan } from "@/server/auth/permissions";
@@ -8,6 +8,7 @@ import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { lookup } from "@/server/db/schema";
 import { vGradeSubjectSummary } from "@/server/db/schema/views";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 
 export type GradeSummaryFilters = {
   academicYear: string;
@@ -84,14 +85,10 @@ export type ReportLookups = { grades: string[]; terms: string[] };
 export async function reportLookups(user: SessionUser): Promise<ReportLookups> {
   assertCan(user, "report.read");
 
-  const rows = await getDb()
-    .select({ kind: lookup.kind, label: lookup.label })
-    .from(lookup)
-    .where(and(eq(lookup.active, true), inArray(lookup.kind, ["grade", "term"])))
-    .orderBy(asc(lookup.kind), asc(lookup.sort));
+  const rows = await activeLookups();
 
   return {
-    grades: rows.filter((row) => row.kind === "grade").map((row) => row.label),
-    terms: rows.filter((row) => row.kind === "term").map((row) => row.label),
+    grades: lookupsOf(rows, "grade").map((row) => row.label),
+    terms: lookupsOf(rows, "term").map((row) => row.label),
   };
 }

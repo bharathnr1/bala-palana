@@ -8,6 +8,7 @@ import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { appUser, lookup, payment } from "@/server/db/schema";
 import { vFeeBalance } from "@/server/db/schema/views";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 
 export type FeePaymentRow = {
   id: string;
@@ -131,11 +132,8 @@ export type PaymentModeOption = { key: string; label: string };
 export async function paymentModes(user: SessionUser): Promise<PaymentModeOption[]> {
   assertCan(user, "fee.read");
 
-  return getDb()
-    .select({ key: lookup.key, label: lookup.label })
-    .from(lookup)
-    .where(and(eq(lookup.kind, "payment_mode"), eq(lookup.active, true)))
-    .orderBy(asc(lookup.sort), asc(lookup.label));
+  const rows = lookupsOf(await activeLookups(), "payment_mode");
+  return rows.map(({ key, label }) => ({ key, label }));
 }
 
 export type PendingDue = {

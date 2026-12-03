@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { ChildStage } from "@/lib/children";
@@ -17,6 +17,7 @@ import {
   lookup,
 } from "@/server/db/schema";
 import { vAdmissionsFunnel } from "@/server/db/schema/views";
+import { activeLookups, lookupsOf } from "@/server/lookups";
 
 export type LookupOption = { key: string; label: string };
 
@@ -37,16 +38,7 @@ export async function admissionOptions(user: SessionUser): Promise<AdmissionOpti
   assertCan(user, "admission.read");
 
   const [rows, people] = await Promise.all([
-    getDb()
-      .select({ kind: lookup.kind, key: lookup.key, label: lookup.label, meta: lookup.meta })
-      .from(lookup)
-      .where(
-        and(
-          eq(lookup.active, true),
-          inArray(lookup.kind, ["admission_status", "admission_source", "relation"]),
-        ),
-      )
-      .orderBy(asc(lookup.kind), asc(lookup.sort), asc(lookup.label)),
+    activeLookups(),
     getDb()
       .select({ id: appUser.id, name: appUser.name, role: appUser.role })
       .from(appUser)
@@ -55,16 +47,14 @@ export async function admissionOptions(user: SessionUser): Promise<AdmissionOpti
   ]);
 
   const ofKind = (kind: string): LookupOption[] =>
-    rows.filter((row) => row.kind === kind).map(({ key, label }) => ({ key, label }));
+    lookupsOf(rows, kind).map(({ key, label }) => ({ key, label }));
 
   return {
-    statuses: rows
-      .filter((row) => row.kind === "admission_status")
-      .map(({ key, label, meta }) => ({
-        key,
-        label,
-        isTerminal: meta.terminal === true,
-      })),
+    statuses: lookupsOf(rows, "admission_status").map(({ key, label, meta }) => ({
+      key,
+      label,
+      isTerminal: meta.terminal === true,
+    })),
     sources: ofKind("admission_source"),
     relations: ofKind("relation"),
     // Only a role that can act on the enquiry is worth assigning it to.

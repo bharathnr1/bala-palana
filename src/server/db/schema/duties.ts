@@ -28,17 +28,21 @@ export const cycle = pgTable(
 );
 
 /** One team per duty per cycle; label and size are unconstrained (D9). */
-export const team = pgTable("team", {
-  id: uuid().primaryKey().defaultRandom(),
-  cycleId: uuid()
-    .notNull()
-    .references(() => cycle.id),
-  dutyId: uuid().references(() => lookup.id),
-  label: text(),
-  sort: integer().notNull().default(0),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+export const team = pgTable(
+  "team",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    cycleId: uuid()
+      .notNull()
+      .references(() => cycle.id),
+    dutyId: uuid().references(() => lookup.id),
+    label: text(),
+    sort: integer().notNull().default(0),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("team_cycle_idx").on(table.cycleId)],
+);
 
 /** Membership, with optional from/to dates for mid-cycle swaps (D9). */
 export const teamMember = pgTable(
@@ -57,5 +61,8 @@ export const teamMember = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique("team_member_team_child_uq").on(table.teamId, table.childId)],
+  (table) => [
+    unique("team_member_team_child_uq").on(table.teamId, table.childId),
+    index("team_member_child_idx").on(table.childId),
+  ],
 );

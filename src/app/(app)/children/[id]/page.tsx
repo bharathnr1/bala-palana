@@ -30,10 +30,10 @@ import { childDutyCounts, childDutyHistory, childResponsibilities } from "@/serv
 import { entryCategories } from "@/server/entries/lookups";
 import { getEntryWithThread, listEntriesForChild } from "@/server/entries/queries";
 import { listChildTimeline } from "@/server/entries/timeline";
-import { documentKinds, getChildPhotoUrl, listChildDocuments } from "@/server/documents/queries";
+import { documentKinds, listChildDocuments, signChildPhoto } from "@/server/documents/queries";
 import { getFamily } from "@/server/family/queries";
 import { listChildFees, paymentModes } from "@/server/fees/queries";
-import { getHealthProfile, getMedicalAlerts } from "@/server/health/queries";
+import { getHealthProfile } from "@/server/health/queries";
 import { listAchievements, skillAreas } from "@/server/skills/queries";
 import { preferences } from "@/server/settings/queries";
 
@@ -77,28 +77,34 @@ export default async function ChildProfilePage({
   const { id } = await params;
   const { tab, category, year, before: beforeParam, entry: entryParam } = await searchParams;
 
-  const profile = await getChild(user, id);
-  if (!profile) notFound();
-
-  // Safety-critical and visible to every adult (D13); the query selects this
-  // field alone, so the rest of the profile never reaches a teacher.
-  const medicalAlerts = await getMedicalAlerts(user, profile.id);
-  const photoUrl = await getChildPhotoUrl(user, profile.id);
-
   const tabs = TABS.filter((entry) => can(user, entry.action));
   const requested = first(tab);
   const active = tabs.find((entry) => entry.key === requested) ?? tabs[0];
+  const isJourney = active?.key === "journey";
+
+  // The profile carries the medical alert and photo path, and the categories
+  // are independent of it, so the first render step is one parallel batch.
+  const [profile, categories] = await Promise.all([
+    getChild(user, id),
+    isJourney ? entryCategories(user) : Promise.resolve([]),
+  ]);
+  if (!profile) notFound();
+
+  // Resolve the chip before the query: a category the reader cannot see falls
+  // back to "All" in the list as well, so the chip and the rows never disagree.
+  const activeCategory = categories.find((row) => row.key === first(category));
 
   // `?entry=<id>` opens the sheet over whichever tab is showing (M2-04).
   const entryId = first(entryParam);
-  const thread = entryId ? await getEntryWithThread(user, entryId).catch(() => null) : null;
+  const [photoUrl, thread] = await Promise.all([
+    signChildPhoto(user, profile.photo),
+    entryId ? getEntryWithThread(user, entryId).catch(() => null) : Promise.resolve(null),
+  ]);
   if (thread && thread.entry.childId !== profile.id) notFound();
 
-  const isJourney = active?.key === "journey";
-  // Resolve the chip before the query: a category the reader cannot see falls
-  // back to "All" in the list as well, so the chip and the rows never disagree.
-  const categories = isJourney ? await entryCategories(user) : [];
-  const activeCategory = categories.find((row) => row.key === first(category));
+  // Safety-critical and visible to every adult (D13); the profile query
+  // selects this field alone, so the rest of the health row stays server-side.
+  const medicalAlerts = profile.medicalAlerts;
 
   const journeyData = isJourney
     ? await Promise.all([
