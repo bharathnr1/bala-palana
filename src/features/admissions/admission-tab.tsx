@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import type { ReactNode } from "react";
 
 import { formatDate, formatDateOrDash, isOverdue } from "@/lib/dates";

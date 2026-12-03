@@ -18,6 +18,11 @@ function loginRedirect(request: NextRequest): NextResponse {
  * Refreshes the Supabase session on every request and sends signed-out
  * requests to `/login` (03 § Sign-in). It never touches the database, so it
  * stays on the edge runtime; `requireUser()` does the allowlist check.
+ *
+ * `getSession()` reads the cookie and only calls the Auth server when the
+ * access token needs refreshing. `requireUser()` verifies the token with
+ * `getUser()` on every page and action, so doing it here too would double the
+ * Auth round trips on every request and every prefetch.
  */
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (isPublic(request.nextUrl.pathname)) return NextResponse.next();
@@ -46,10 +51,10 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   });
 
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
 
-  return user ? response : loginRedirect(request);
+  return session ? response : loginRedirect(request);
 }
 
 export const config = {

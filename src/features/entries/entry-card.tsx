@@ -10,7 +10,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 
 import { formatDate, formatDateTimeIST, isOverdue, relativeDueLabel } from "@/lib/dates";
 import { strings } from "@/lib/strings";
