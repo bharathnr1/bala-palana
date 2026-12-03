@@ -6,8 +6,11 @@
 /** The longest edge a photo is scaled down to before upload. */
 export const IMAGE_LONG_EDGE = 1600;
 
-/** The size compression aims for; the accepted ceiling is a little higher. */
+/** The size compression aims for. */
 export const IMAGE_TARGET_BYTES = 200 * 1024;
+
+/** The hard ceiling a compressed photo must fit (M1-01 acceptance). */
+export const IMAGE_MAX_BYTES = 250 * 1024;
 
 export type ImageSize = { width: number; height: number };
 

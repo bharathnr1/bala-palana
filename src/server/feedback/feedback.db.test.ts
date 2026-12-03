@@ -8,14 +8,19 @@ import { getDb } from "@/server/db/client";
 import { appUser, feedback } from "@/server/db/schema";
 import { resetDatabase } from "../../../tests/db/helpers";
 
-import { saveFeedback, triageFeedback } from "./mutations";
+import { beginFeedbackUpload, saveFeedback, triageFeedback } from "./mutations";
 import { getFeedbackAudioUrl, listFeedback } from "./queries";
 
-const storage = vi.hoisted(() => ({ removeObject: vi.fn(async () => undefined) }));
+const storage = vi.hoisted(() => ({
+  createUploadUrl: vi.fn(async () => "https://storage.example/upload"),
+  createDownloadUrl: vi.fn(async () => "https://storage.example/download"),
+  removeObject: vi.fn(async () => undefined),
+}));
 
 vi.mock("@/server/storage", () => ({
   STORAGE_BUCKETS: { childFiles: "child-files", feedbackAudio: "feedback-audio" },
-  createUploadUrl: vi.fn(),
+  createUploadUrl: storage.createUploadUrl,
+  createDownloadUrl: storage.createDownloadUrl,
   removeObject: storage.removeObject,
 }));
 
@@ -72,18 +77,48 @@ describe("saveFeedback", () => {
     });
   });
 
-  it("keeps the audio when a retry hits the unique violation", async () => {
+  it("treats a retry of the same take as success and keeps the audio", async () => {
     const teacher = await makeUser("teacher");
     const id = randomUUID();
     const input = { id, durationS: 12, route: "/observe" };
     await saveFeedback(teacher, input);
     storage.removeObject.mockClear();
 
-    await expect(saveFeedback(teacher, input)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(saveFeedback(teacher, input)).resolves.toEqual({ id });
 
     expect(storage.removeObject).not.toHaveBeenCalled();
     const rows = await getDb().select().from(feedback).where(eq(feedback.id, id));
     expect(rows).toHaveLength(1);
+  });
+
+  it("refuses an id that already belongs to another author", async () => {
+    const teacher = await makeUser("teacher");
+    const other = await makeUser("coordinator");
+    const id = randomUUID();
+    await saveFeedback(teacher, { id, durationS: 12, route: "/observe" });
+    storage.removeObject.mockClear();
+
+    await expect(
+      saveFeedback(other, { id, durationS: 12, route: "/observe" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    expect(storage.removeObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("beginFeedbackUpload", () => {
+  it("mints an id and a signed URL for that audio path", async () => {
+    const teacher = await makeUser("teacher");
+    storage.createUploadUrl.mockClear();
+
+    const result = await beginFeedbackUpload(teacher);
+
+    expect(result.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(result.uploadUrl).toBe("https://storage.example/upload");
+    expect(storage.createUploadUrl).toHaveBeenCalledWith(
+      "feedback-audio",
+      `feedback/${result.id}.webm`,
+    );
   });
 });
 
@@ -111,15 +146,68 @@ describe("listFeedback", () => {
     expect(result.rows).toHaveLength(2);
     expect(result.rows.every((row) => row.authorName !== null)).toBe(true);
   });
+
+  it("pages at 50 rows", async () => {
+    const teacher = await makeUser("teacher");
+    const rows = Array.from({ length: 51 }, () => {
+      const id = randomUUID();
+      return {
+        id,
+        authorId: teacher.id,
+        audioPath: `feedback/${id}.webm`,
+        durationS: 5,
+        pageContext: JSON.stringify({ route: "/observe" }),
+      };
+    });
+    await getDb().insert(feedback).values(rows);
+
+    const first = await listFeedback(teacher, 1);
+    expect(first.rows).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+
+    const second = await listFeedback(teacher, 2);
+    expect(second.rows).toHaveLength(1);
+    expect(second.hasMore).toBe(false);
+  });
 });
 
 describe("getFeedbackAudioUrl", () => {
+  it("mints a download URL for the author", async () => {
+    const teacher = await makeUser("teacher");
+    const id = await makeFeedback(teacher.id);
+    storage.createDownloadUrl.mockClear();
+
+    await expect(getFeedbackAudioUrl(teacher, id)).resolves.toBe(
+      "https://storage.example/download",
+    );
+    expect(storage.createDownloadUrl).toHaveBeenCalledWith("feedback-audio", `feedback/${id}.webm`);
+  });
+
+  it("lets an admin open another person's recording", async () => {
+    const admin = await makeUser("admin");
+    const teacher = await makeUser("teacher");
+    const id = await makeFeedback(teacher.id);
+
+    await expect(getFeedbackAudioUrl(admin, id)).resolves.toBe("https://storage.example/download");
+  });
+
   it("refuses another person's recording for a non-admin", async () => {
     const teacher = await makeUser("teacher");
     const other = await makeUser("coordinator");
     const id = await makeFeedback(other.id);
 
     await expect(getFeedbackAudioUrl(teacher, id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("refuses a recording whose audio was removed", async () => {
+    const teacher = await makeUser("teacher");
+    const id = await makeFeedback(teacher.id);
+    await getDb()
+      .update(feedback)
+      .set({ audioDeletedAt: new Date("2026-12-01T00:00:00Z") })
+      .where(eq(feedback.id, id));
+
+    await expect(getFeedbackAudioUrl(teacher, id)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 
@@ -142,5 +230,13 @@ describe("triageFeedback", () => {
     await expect(
       triageFeedback(teacher, { id, status: "triaged", triageNote: "x" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("returns NOT_FOUND for a missing note", async () => {
+    const admin = await makeUser("admin");
+
+    await expect(triageFeedback(admin, { id: randomUUID(), status: "done" })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
   });
 });

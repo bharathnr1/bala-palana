@@ -10,6 +10,7 @@ import { strings } from "@/lib/strings";
 import { AppError } from "@/server/auth/errors";
 import { assertCan } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
+import { getDb } from "@/server/db/client";
 import { isUniqueViolation } from "@/server/db/errors";
 import { mutate } from "@/server/db/mutate";
 import { feedback } from "@/server/db/schema";
@@ -72,8 +73,17 @@ export async function saveFeedback(
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
-      // The first attempt already saved the row (and its audio); a retry must
-      // never delete the object that row points at.
+      // The first attempt already saved the row (and its audio). A retry of the
+      // same take is a success, not a conflict; a different author's id is not.
+      const [existing] = await getDb()
+        .select({ authorId: feedback.authorId, audioPath: feedback.audioPath })
+        .from(feedback)
+        .where(eq(feedback.id, input.id))
+        .limit(1);
+      if (existing?.authorId === user.id && existing.audioPath === path) {
+        return { id: input.id };
+      }
+      // Never delete the object the existing row points at.
       throw new AppError("CONFLICT", strings.feedback.errors.alreadySaved);
     }
     // The object is useless without its row, so clean it up rather than orphan it.

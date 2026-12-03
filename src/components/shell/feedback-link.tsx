@@ -32,9 +32,13 @@ export function FeedbackRecorder() {
   const blobRef = useRef<Blob | null>(null);
   const previewRef = useRef<string | null>(null);
   const startedAtRef = useRef(0);
-  const discardRef = useRef(false);
-  // Bumped whenever the dialog resets, so a late permission grant cannot start
-  // recording into a dialog the user has already closed.
+  // The id and signed upload URL for this take. A retry after a lost response
+  // reuses them, so it cannot create a duplicate feedback row (M1-02).
+  const uploadRef = useRef<{ id: string; uploadUrl: string } | null>(null);
+  // The generation of the in-flight send, so a double tap cannot send twice.
+  const sendingRef = useRef<number | null>(null);
+  // Bumped whenever the dialog resets, so late recorder events, permission
+  // grants and sends from a previous take cannot touch the current one.
   const generationRef = useRef(0);
 
   const [state, setState] = useState<RecorderState>("idle");
@@ -67,11 +71,12 @@ export function FeedbackRecorder() {
 
   function reset() {
     generationRef.current += 1;
-    discardRef.current = true;
     stopRecording();
     recorderRef.current = null;
     stopTracks();
     clearPreview();
+    uploadRef.current = null;
+    sendingRef.current = null;
     chunksRef.current = [];
     setState("idle");
     setElapsed(0);
@@ -82,6 +87,7 @@ export function FeedbackRecorder() {
 
   useEffect(() => {
     return () => {
+      generationRef.current += 1;
       streamRef.current?.getTracks().forEach((track) => track.stop());
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
     };
@@ -103,6 +109,7 @@ export function FeedbackRecorder() {
     setError(null);
     setSaved(false);
     clearPreview();
+    uploadRef.current = null;
     chunksRef.current = [];
 
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
@@ -123,6 +130,7 @@ export function FeedbackRecorder() {
     }
 
     setState("requesting");
+    let failed = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (generation !== generationRef.current) {
@@ -133,14 +141,14 @@ export function FeedbackRecorder() {
 
       const recorder = new MediaRecorder(stream, { mimeType });
       recorder.ondataavailable = (event) => {
+        if (generation !== generationRef.current || failed) return;
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
       recorder.onstop = () => {
+        // A reset stops the tracks already, and an errored take is discarded
+        // by `failed`; neither may touch a newer recording's stream.
+        if (generation !== generationRef.current || failed) return;
         stopTracks();
-        if (discardRef.current) {
-          discardRef.current = false;
-          return;
-        }
 
         const blob = new Blob(chunksRef.current, { type: UPLOAD_TYPE });
         chunksRef.current = [];
@@ -162,22 +170,24 @@ export function FeedbackRecorder() {
         setState("ready");
       };
       recorder.onerror = () => {
-        // A fatal recorder error can also fire `onstop`; discard that take and
-        // return to a usable idle state with an explanation.
-        discardRef.current = true;
+        if (generation !== generationRef.current) return;
+        // A fatal recorder error can also fire `onstop`; `failed` makes that
+        // handler discard the take and return to a usable idle state.
+        failed = true;
         stopTracks();
         setError(strings.feedback.record.recordingFailed);
         setState("idle");
       };
 
-      discardRef.current = false;
       recorderRef.current = recorder;
       startedAtRef.current = performance.now();
       setElapsed(0);
       recorder.start(1000);
       setState("recording");
     } catch (caught) {
+      failed = true;
       if (generation !== generationRef.current) return;
+      recorderRef.current = null;
       stopTracks();
       setState("idle");
       const denied =
@@ -192,40 +202,58 @@ export function FeedbackRecorder() {
   }
 
   async function sendRecording() {
-    if (!blobRef.current) return;
+    const blob = blobRef.current;
+    const generation = generationRef.current;
+    if (!blob || sendingRef.current === generation) return;
+
+    sendingRef.current = generation;
     setState("sending");
     setError(null);
 
     try {
-      const begin = await beginFeedbackAction(new FormData());
-      if (!begin.ok) {
-        setError(begin.error.message);
-        setState("ready");
-        return;
+      // Reuse this take's id and upload URL on a retry, so a lost response
+      // cannot create a second row for the same recording.
+      let upload = uploadRef.current;
+      if (!upload) {
+        const begin = await beginFeedbackAction(new FormData());
+        if (generation !== generationRef.current) return;
+        if (!begin.ok) {
+          setError(begin.error.message);
+          setState("ready");
+          return;
+        }
+        upload = begin.data;
+        uploadRef.current = upload;
       }
 
-      await uploadFile(begin.data.uploadUrl, blobRef.current, UPLOAD_TYPE);
+      await uploadFile(upload.uploadUrl, blob, UPLOAD_TYPE);
+      if (generation !== generationRef.current) return;
 
       const form = new FormData();
-      form.set("id", begin.data.id);
+      form.set("id", upload.id);
       form.set("durationS", String(duration));
       form.set("route", pathname || "/");
       if (childId) form.set("childId", childId);
 
       const result = await saveFeedbackAction(form);
+      if (generation !== generationRef.current) return;
       if (!result.ok) {
         setError(result.error.message);
         setState("ready");
         return;
       }
 
+      uploadRef.current = null;
       clearPreview();
       setSaved(true);
       setState("idle");
       router.refresh();
     } catch {
+      if (generation !== generationRef.current) return;
       setError(strings.feedback.record.failed);
       setState("ready");
+    } finally {
+      if (sendingRef.current === generation) sendingRef.current = null;
     }
   }
 
