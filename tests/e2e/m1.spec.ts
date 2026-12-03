@@ -79,7 +79,13 @@ test("a teacher sees only her own feedback and an admin can triage it", async ({
     await expect(saved.locator("select")).toHaveValue("done");
     await expect(saved.locator("textarea")).toHaveValue("Checked in class.");
   } finally {
-    await sql.end();
+    // Remove this run's rows: the seeded demo database is shared, and a
+    // leftover voice note would show up in the admin's feedback list.
+    try {
+      await sql`delete from feedback where page_context like ${`%${marker}%`}`;
+    } finally {
+      await sql.end();
+    }
   }
 });
 
