@@ -10,6 +10,8 @@
 
 **No real child data anywhere until the open questions on consent are resolved** ([open-questions](../open-questions.md)).
 
+**Function region.** The app's serverless functions run in `sin1` ([vercel.json](../../vercel.json)) because the Supabase project is hosted in `ap-southeast-1`. Keep the two together: a function in another region pays a full network round trip per query (~60–70 ms measured), which adds seconds to every screen. If the project ever moves region, change `vercel.json` in the same change. The design assumes the data lives in India; see [open-questions](../open-questions.md).
+
 ## Environment variables
 
 Validated at startup by `src/lib/env.ts` (Zod).
