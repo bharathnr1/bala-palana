@@ -1,5 +1,5 @@
 import { CircleHelp } from "lucide-react";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 
 import { SubmitButton } from "@/components/submit-button";
 import { ThemeToggle } from "@/components/shell/theme-toggle";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 
 import { ChildAvatar } from "@/components/child-avatar";
 import { EmptyState } from "@/components/empty-state";

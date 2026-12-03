@@ -1,5 +1,5 @@
 import { Star } from "lucide-react";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 
 import { formatDate } from "@/lib/dates";
 import { strings } from "@/lib/strings";

@@ -1,7 +1,8 @@
 "use client";
 
 import { Ellipsis, X } from "lucide-react";
-import Link, { useLinkStatus } from "next/link";
+import { useLinkStatus } from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { asc, eq } from "drizzle-orm";
-import Link from "next/link";
+import { AppLink as Link } from "@/components/app-link";
 
 import { Alert } from "@/components/alert";
 import { PasswordInput } from "@/components/password-input";
