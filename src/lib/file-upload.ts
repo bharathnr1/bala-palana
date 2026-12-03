@@ -1,10 +1,13 @@
-import { fitWithin, IMAGE_LONG_EDGE, IMAGE_TARGET_BYTES } from "./images";
+import { fitWithin, IMAGE_LONG_EDGE, IMAGE_MAX_BYTES, IMAGE_TARGET_BYTES } from "./images";
 
 /** PDFs are capped at 5 MB (D16). */
 export const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
 /** Start at a quality that looks good on a phone, then step down until small enough. */
 const QUALITY_STEPS = [0.82, 0.72, 0.62, 0.52, 0.42] as const;
+
+/** Bounds the extra downscaling passes for a photo that will not fit 250 KB. */
+const MAX_COMPRESSION_PASSES = 6;
 
 const JPEG_MIME = "image/jpeg";
 
@@ -55,8 +58,7 @@ export async function compressImage(file: File): Promise<Blob> {
     let { width, height } = fitWithin(bitmap.width, bitmap.height, IMAGE_LONG_EDGE);
     let smallest: Blob | null = null;
 
-    // Two passes: one at the target size, one at 80% of it.
-    for (let pass = 0; pass < 2; pass += 1) {
+    for (let pass = 0; pass < MAX_COMPRESSION_PASSES; pass += 1) {
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
@@ -70,11 +72,22 @@ export async function compressImage(file: File): Promise<Blob> {
         if (blob.size <= IMAGE_TARGET_BYTES) return blob;
       }
 
-      width = Math.max(1, Math.round(width * 0.8));
-      height = Math.max(1, Math.round(height * 0.8));
+      // The first extra pass aims for the 200 KB target; after that, anything
+      // under the 250 KB ceiling is acceptable (M1-01).
+      if (!smallest) throw new Error("The image could not be compressed");
+      if (pass >= 1 && smallest.size <= IMAGE_MAX_BYTES) return smallest;
+
+      const nextWidth = Math.max(1, Math.round(width * 0.8));
+      const nextHeight = Math.max(1, Math.round(height * 0.8));
+      if (nextWidth === width && nextHeight === height) break;
+      width = nextWidth;
+      height = nextHeight;
     }
 
     if (!smallest) throw new Error("The image could not be compressed");
+    if (smallest.size > IMAGE_MAX_BYTES) {
+      throw new Error("The image could not be compressed to 250 KB");
+    }
     return smallest;
   } finally {
     bitmap.close();
