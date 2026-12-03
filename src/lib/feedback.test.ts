@@ -32,6 +32,16 @@ describe("pageContextLabel", () => {
     expect(pageContextLabel("/observe")).toBe("/observe");
   });
 
+  it("falls back when the JSON is not a valid context", () => {
+    for (const raw of [
+      JSON.stringify({ childId: "8a1d3f5e-1f0e-4b4d-9c33-3a2f3f3f3f3f" }),
+      JSON.stringify({ route: "/observe", childId: "not-a-uuid" }),
+      JSON.stringify({ route: "" }),
+    ]) {
+      expect(pageContextLabel(raw)).toBe(raw);
+    }
+  });
+
   it("returns an empty label for a missing value", () => {
     expect(pageContextLabel(null)).toBe("");
   });
