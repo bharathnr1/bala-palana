@@ -170,8 +170,10 @@ The reports are:
 
 ![Feedback](user-guide/feedback.png)
 
-Open **More → Feedback** to send a suggestion, complaint or bug report. The
-admin sees submissions with a player, a transcript and a triage note.
+Tap the floating microphone on any screen to record a suggestion, complaint or
+bug report (up to three minutes), then send it. Open **Feedback** from the menu
+to see your own notes; the admin sees every note with a player, a transcript
+and a triage note.
 
 ## Settings (admin only)
 
