@@ -39,10 +39,11 @@ const LAST_SEEN_TOUCH_AFTER_MS = 60 * 60 * 1000;
 /**
  * The once-an-hour rule, pure so it can be tested. The SQL in `touchLastSeen`
  * remains the authority; this only avoids opening a transaction on every page
- * view (and every prefetch) when the row was already touched recently.
+ * view (and every prefetch) when the row was already touched recently. The
+ * strict `>` matches the SQL's `last_seen_at < now() - interval '1 hour'`.
  */
 export function shouldTouchLastSeen(lastSeenAt: Date | null, now: Date): boolean {
-  return lastSeenAt === null || now.getTime() - lastSeenAt.getTime() >= LAST_SEEN_TOUCH_AFTER_MS;
+  return lastSeenAt === null || now.getTime() - lastSeenAt.getTime() > LAST_SEEN_TOUCH_AFTER_MS;
 }
 
 /** Marks her as seen at most once an hour, so page views don't flood the audit log. */
@@ -111,7 +112,12 @@ export const requireUser = cache(async (): Promise<SessionUser> => {
   // Bookkeeping, not something the reader waits for: `after` runs it once the
   // response is on its way (Next 16 `after`).
   if (shouldTouchLastSeen(row.lastSeenAt, new Date())) {
-    after(() => touchLastSeen(row));
+    after(() =>
+      touchLastSeen(row).catch(() => {
+        // Ids only (AGENTS.md § Privacy in code); the write is bookkeeping.
+        console.error(`last-seen touch failed for user ${row.id}`);
+      }),
+    );
   }
 
   return toSessionUser(row);

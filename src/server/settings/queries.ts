@@ -98,7 +98,10 @@ async function readPreferences(): Promise<Preferences> {
 
 /**
  * The four settings, memoised per request. The journey tab, the child report
- * and the duty board each read them more than once per render.
+ * and the duty board each read them more than once per render. A mutation must
+ * not read a setting, change it and read it again in the same request: the
+ * second read is the memoised pre-change value. The revalidated next request
+ * sees the new one.
  */
 export const preferences = cache(readPreferences);
 

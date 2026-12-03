@@ -13,8 +13,12 @@ describe("shouldTouchLastSeen", () => {
     expect(shouldTouchLastSeen(new Date("2026-12-03T09:30:00Z"), now)).toBe(false);
   });
 
-  it("touches at the hour boundary", () => {
-    expect(shouldTouchLastSeen(new Date("2026-12-03T09:00:00Z"), now)).toBe(true);
+  it("skips exactly at the hour boundary, matching the SQL's strict comparison", () => {
+    expect(shouldTouchLastSeen(new Date("2026-12-03T09:00:00Z"), now)).toBe(false);
+  });
+
+  it("touches just after the hour", () => {
+    expect(shouldTouchLastSeen(new Date("2026-12-03T08:59:59.999Z"), now)).toBe(true);
   });
 
   it("touches after more than an hour", () => {
