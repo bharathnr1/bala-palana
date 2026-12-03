@@ -1,6 +1,7 @@
 import "server-only";
 
 import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { cache } from "react";
 
 import type { Role } from "@/lib/permissions";
 import { DEFAULT_PREFERENCES, SETTING_KEYS, type Preferences } from "@/lib/settings";
@@ -72,7 +73,7 @@ function cycleRuleOf(raw: unknown): Preferences["cycleRule"] {
  * and not secret, so screens that need one value (the journey's academic
  * year, the needs-attention threshold) may read them without `settings.manage`.
  */
-export async function preferences(): Promise<Preferences> {
+async function readPreferences(): Promise<Preferences> {
   const rows = await getDb()
     .select({ key: setting.key, value: setting.value })
     .from(setting)
@@ -94,6 +95,12 @@ export async function preferences(): Promise<Preferences> {
     cycleRule: cycleRuleOf(value(SETTING_KEYS.cycleRule)),
   };
 }
+
+/**
+ * The four settings, memoised per request. The journey tab, the child report
+ * and the duty board each read them more than once per render.
+ */
+export const preferences = cache(readPreferences);
 
 /** The settings screen's read. Same data as `preferences()`, behind the permission. */
 export async function getPreferences(user: { role: Role }): Promise<Preferences> {

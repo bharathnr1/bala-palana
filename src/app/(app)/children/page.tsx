@@ -111,6 +111,7 @@ export default async function ChildrenPage({
             <li key={row.id}>
               <Link
                 href={`/children/${row.id}`}
+                prefetch={false}
                 className="flex min-h-11 items-center gap-3 rounded-xl border border-border p-3 hover:bg-muted"
               >
                 <ChildAvatar name={row.fullName} />

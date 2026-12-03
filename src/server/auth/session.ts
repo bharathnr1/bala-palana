@@ -3,6 +3,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { cache } from "react";
 
 import { env } from "@/lib/env";
@@ -31,6 +32,17 @@ function toSessionUser(row: AppUserRow): SessionUser {
 async function findByEmail(email: string): Promise<AppUserRow | undefined> {
   const [row] = await getDb().select().from(appUser).where(eq(appUser.email, email)).limit(1);
   return row;
+}
+
+const LAST_SEEN_TOUCH_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * The once-an-hour rule, pure so it can be tested. The SQL in `touchLastSeen`
+ * remains the authority; this only avoids opening a transaction on every page
+ * view (and every prefetch) when the row was already touched recently.
+ */
+export function shouldTouchLastSeen(lastSeenAt: Date | null, now: Date): boolean {
+  return lastSeenAt === null || now.getTime() - lastSeenAt.getTime() >= LAST_SEEN_TOUCH_AFTER_MS;
 }
 
 /** Marks her as seen at most once an hour, so page views don't flood the audit log. */
@@ -96,7 +108,11 @@ export const requireUser = cache(async (): Promise<SessionUser> => {
     );
   }
 
-  await touchLastSeen(row);
+  // Bookkeeping, not something the reader waits for: `after` runs it once the
+  // response is on its way (Next 16 `after`).
+  if (shouldTouchLastSeen(row.lastSeenAt, new Date())) {
+    after(() => touchLastSeen(row));
+  }
 
   return toSessionUser(row);
 });
