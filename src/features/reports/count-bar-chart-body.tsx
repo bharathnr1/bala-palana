@@ -8,7 +8,11 @@ import type { CountPoint } from "./count-bar-chart";
 export default function CountBarChartBody({ rows }: { rows: CountPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 48, left: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={rows}
+        margin={{ top: 8, right: 8, bottom: 48, left: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis
           dataKey="label"

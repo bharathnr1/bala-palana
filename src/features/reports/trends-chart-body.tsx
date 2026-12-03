@@ -25,7 +25,11 @@ const SERIES = [
 export default function TrendsChartBody({ rows }: { rows: TrendPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={rows}
+        margin={{ top: 8, right: 8, bottom: 8, left: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis dataKey="year" tick={{ fontSize: 12 }} height={24} />
         <YAxis allowDecimals={false} width={40} tick={{ fontSize: 12 }} />

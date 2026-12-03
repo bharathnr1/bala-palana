@@ -8,7 +8,11 @@ import type { JourneyTrendPoint } from "./journey-trend-chart";
 export default function JourneyTrendChartBody({ rows }: { rows: JourneyTrendPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
+      <BarChart
+        accessibilityLayer={false}
+        data={rows}
+        margin={{ top: 8, right: 8, bottom: 8, left: 0 }}
+      >
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis dataKey="year" tick={{ fontSize: 12 }} height={24} />
         <YAxis domain={[0, 100]} unit="%" width={44} tick={{ fontSize: 12 }} />
