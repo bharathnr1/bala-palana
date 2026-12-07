@@ -51,6 +51,7 @@ export function JourneyTimeline({
     const result = await loadTimelinePage({
       childId,
       before: last.at.toISOString(),
+      beforeId: last.kind === "entry" ? last.entry.id : last.id,
       categoryKey,
     });
     setIsLoading(false);

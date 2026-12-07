@@ -45,6 +45,21 @@ const optionalDate = z.preprocess(
     .optional(),
 );
 
+// An edit form always submits its fields, so an empty one means "clear" rather
+// than "leave alone". A caller that omits the key still leaves it unchanged.
+const clearableText = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? null : value),
+  z.string().trim().max(2000).nullable().optional(),
+);
+const clearableDate = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? null : value),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, strings.children.errors.date)
+    .nullable()
+    .optional(),
+);
+
 /** Accepts an ISO instant or a plain date ("today", 00:00 Asia/Kolkata). */
 const optionalInstant = z.preprocess((value) => {
   if (typeof value !== "string" || value.trim() === "") return undefined;
@@ -77,9 +92,9 @@ export const createEntrySchema = z.object({
 
 export const updateEntrySchema = z.object({
   id: z.uuid(),
-  note: optionalText,
+  note: clearableText,
   tagKeys: keyList,
-  followUpOn: optionalDate,
+  followUpOn: clearableDate,
   details: detailsField.optional(),
 });
 
@@ -151,11 +166,25 @@ async function assertChildrenExist(tx: Tx, ids: string[]): Promise<void> {
   if (rows.length !== ids.length) throw new AppError("NOT_FOUND", strings.entries.errors.childMissing);
 }
 
-/** A corrective action must hang off a concern for the same child (02-schema § Examples). */
-async function concernParentId(tx: Tx, parentId: string | undefined, childId: string): Promise<string> {
+/**
+ * A corrective action must hang off a concern for the same child (02-schema
+ * § Examples), and it inherits the concern's visibility so a restricted
+ * concern never gains a staff-visible child (D13).
+ */
+async function concernParent(
+  tx: Tx,
+  parentId: string | undefined,
+  childId: string,
+  user: SessionUser,
+): Promise<{ id: string; visibility: "staff" | "restricted" }> {
   if (!parentId) throw new AppError("INVALID", strings.entries.errors.followUpParent);
   const [parent] = await tx
-    .select({ id: entry.id, childId: entry.childId, categoryKey: lookup.key })
+    .select({
+      id: entry.id,
+      childId: entry.childId,
+      categoryKey: lookup.key,
+      visibility: entry.visibility,
+    })
     .from(entry)
     .innerJoin(lookup, eq(entry.categoryId, lookup.id))
     .where(and(eq(entry.id, parentId), isNull(entry.deletedAt)))
@@ -163,7 +192,10 @@ async function concernParentId(tx: Tx, parentId: string | undefined, childId: st
   if (!parent || parent.childId !== childId || parent.categoryKey !== "concern") {
     throw new AppError("INVALID", strings.entries.errors.followUpParent);
   }
-  return parent.id;
+  if (parent.visibility === "restricted" && !can(user, "restricted.read")) {
+    throw new AppError("INVALID", strings.entries.errors.followUpParent);
+  }
+  return { id: parent.id, visibility: parent.visibility };
 }
 
 /**
@@ -194,14 +226,19 @@ export async function createEntries(
     await assertChildrenExist(tx, childIds);
     const subjectId = await lookupId(tx, "subject", input.subjectKey);
     const tagIds = await lookupIds(tx, "tag", input.tagKeys ?? []);
-    const parentId =
+    const parent =
       input.categoryKey === "corrective_action"
-        ? await concernParentId(tx, input.parentId, childIds[0])
+        ? await concernParent(tx, input.parentId, childIds[0], user)
         : null;
 
     const groupKey = childIds.length > 1 ? crypto.randomUUID() : null;
     const isOpen = flags.opensFollowUp || Boolean(input.followUpOn);
     const occurredAt = input.occurredAt ?? new Date();
+    const visibility = parent
+      ? parent.visibility
+      : flags.restricted
+        ? ("restricted" as const)
+        : ("staff" as const);
 
     const inserted = await tx
       .insert(entry)
@@ -214,10 +251,10 @@ export async function createEntries(
           subjectId,
           occurredAt,
           authorId: user.id,
-          visibility: flags.restricted ? ("restricted" as const) : ("staff" as const),
+          visibility,
           followUpOn: input.followUpOn ?? null,
           status: isOpen ? ("open" as const) : null,
-          parentId,
+          parentId: parent?.id ?? null,
           groupKey,
         })),
       )
@@ -247,7 +284,13 @@ export async function updateEntry(
 
     const patch: Partial<typeof entry.$inferInsert> = { updatedAt: new Date() };
     if (input.note !== undefined) patch.note = input.note;
-    if (input.followUpOn !== undefined) patch.followUpOn = input.followUpOn;
+    if (input.followUpOn !== undefined) {
+      patch.followUpOn = input.followUpOn;
+      // A date turns a plain entry into a pending follow-up, exactly as it
+      // does on create; without this the row never reaches the follow-up
+      // lists, which read `status = 'open'`.
+      if (input.followUpOn !== null && row.status === null) patch.status = "open";
+    }
 
     if (input.details !== undefined) {
       const parsed = parseEntryDetails(row.categoryKey, input.details);
@@ -278,7 +321,7 @@ type EditableEntry = {
   authorId: string;
   createdAt: Date;
   categoryKey: string;
-  restricted: boolean;
+  status: "open" | "closed" | null;
 };
 
 async function editableEntry(tx: Tx, id: string, user: SessionUser): Promise<EditableEntry> {
@@ -289,7 +332,8 @@ async function editableEntry(tx: Tx, id: string, user: SessionUser): Promise<Edi
       authorId: entry.authorId,
       createdAt: entry.createdAt,
       categoryKey: lookup.key,
-      meta: lookup.meta,
+      status: entry.status,
+      visibility: entry.visibility,
     })
     .from(entry)
     .innerJoin(lookup, eq(entry.categoryId, lookup.id))
@@ -297,12 +341,12 @@ async function editableEntry(tx: Tx, id: string, user: SessionUser): Promise<Edi
     .limit(1);
 
   if (!row) throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
-  const restricted = categoryFlags(row.meta).restricted;
-  // A row the reader may not see does not exist for them (D13).
-  if (restricted && !can(user, "restricted.read")) {
+  // The row's own visibility is the source of truth (D13); the category's
+  // current meta may have changed since it was written.
+  if (row.visibility === "restricted" && !can(user, "restricted.read")) {
     throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
   }
-  return { ...row, restricted };
+  return row;
 }
 
 /** Soft-deletes: `delete_any`, or the author's own entry within 24 hours. */
@@ -339,16 +383,14 @@ export async function setEntryStatus(
         id: entry.id,
         childId: entry.childId,
         status: entry.status,
-        categoryKey: lookup.key,
-        meta: lookup.meta,
+        visibility: entry.visibility,
       })
       .from(entry)
-      .innerJoin(lookup, eq(entry.categoryId, lookup.id))
       .where(and(eq(entry.id, input.id), isNull(entry.deletedAt)))
       .limit(1);
 
     if (!row) throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
-    if (categoryFlags(row.meta).restricted && !can(user, "restricted.read")) {
+    if (row.visibility === "restricted" && !can(user, "restricted.read")) {
       throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
     }
     if (row.status === input.status) {
@@ -387,15 +429,13 @@ export async function addFollowUp(
         childId: entry.childId,
         categoryId: entry.categoryId,
         visibility: entry.visibility,
-        meta: lookup.meta,
       })
       .from(entry)
-      .innerJoin(lookup, eq(entry.categoryId, lookup.id))
       .where(and(eq(entry.id, input.parentId), isNull(entry.deletedAt)))
       .limit(1);
 
     if (!parent) throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
-    if (categoryFlags(parent.meta).restricted) assertCan(user, "restricted.read");
+    if (parent.visibility === "restricted") assertCan(user, "restricted.read");
 
     const [row] = await tx
       .insert(entry)

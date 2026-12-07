@@ -51,7 +51,13 @@ export function ObserveForm({
   initialChildIds: readonly string[];
 }) {
   const [selected, setSelected] = useState<string[]>([...initialChildIds]);
-  const [categoryKey, setCategoryKey] = useState(lookups.categories[0]?.key ?? "observation");
+  // The spec's default is Observation, regardless of how the admin sorted
+  // the category list (D7).
+  const defaultCategory =
+    lookups.categories.find((row) => row.key === "observation")?.key ??
+    lookups.categories[0]?.key ??
+    "observation";
+  const [categoryKey, setCategoryKey] = useState(defaultCategory);
   const [tagKeys, setTagKeys] = useState<string[]>([]);
   const [subjectKey, setSubjectKey] = useState("");
   const [note, setNote] = useState("");

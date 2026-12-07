@@ -28,6 +28,13 @@ export type ObserveLookups = {
 const TAG_CATEGORIES = "categories";
 
 /**
+ * Categories the quick observation screen cannot save (M2-02): a corrective
+ * action needs a parent concern and is added from the entry sheet (M2-04);
+ * an alumni interaction needs a contact mode and has its own form (M8-04).
+ */
+const NOT_OBSERVABLE = new Set(["corrective_action", "alumni_interaction"]);
+
+/**
  * The active categories, for the Journey tab's filter (M2-03). Unlike
  * `observeLookups` this needs only `child.read`, because management reads the
  * timeline but never records an entry.
@@ -62,6 +69,7 @@ export async function observeLookups(user: SessionUser): Promise<ObserveLookups>
 
   const categories = lookupsOf(rows, "entry_category")
     .map((row) => ({ id: row.id, key: row.key, label: row.label, ...categoryFlags(row.meta) }))
+    .filter((row) => !NOT_OBSERVABLE.has(row.key))
     .filter((row) => !row.restricted || can(user, "restricted.read"));
 
   const tags = lookupsOf(rows, "tag").map((row) => ({
