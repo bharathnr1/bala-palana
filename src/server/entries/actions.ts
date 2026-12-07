@@ -1,5 +1,7 @@
 "use server";
 
+import "server-only";
+
 /**
  * The Server Actions for entries (M2-01). The logic lives in `mutations.ts` so
  * the DB tests can call it without a form; this file wires the shapes and the
@@ -34,6 +36,7 @@ export type TimelinePageResult =
 const timelinePageSchema = z.object({
   childId: z.uuid(),
   before: z.iso.datetime().optional(),
+  beforeId: z.uuid().optional(),
   categoryKey: z.string().trim().max(60).optional(),
 });
 
@@ -49,6 +52,7 @@ export async function loadTimelinePage(input: unknown): Promise<TimelinePageResu
   try {
     const page = await listChildTimeline(user, parsed.data.childId, {
       before: parsed.data.before ? new Date(parsed.data.before) : undefined,
+      beforeId: parsed.data.beforeId,
       categoryKey: parsed.data.categoryKey,
     });
     return { ok: true, page };

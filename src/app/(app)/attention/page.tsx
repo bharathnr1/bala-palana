@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { z } from "zod";
+
 import { AppLink as Link } from "@/components/app-link";
 
 import { EmptyState } from "@/components/empty-state";
@@ -19,6 +21,13 @@ const SELECT = "h-11 w-full rounded-lg border border-input bg-background px-3";
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/** A malformed filter is ignored, not passed to a uuid column (AGENTS.md § TypeScript). */
+function uuidParam(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const parsed = z.uuid().safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function Options({ items, allLabel }: { items: AttentionOption[]; allLabel: string }) {
@@ -46,8 +55,8 @@ export default async function AttentionPage({
 }) {
   const user = await requireScreen("report.attention");
   const params = await searchParams;
-  const gradeId = first(params.grade) || undefined;
-  const authorId = first(params.author) || undefined;
+  const gradeId = uuidParam(first(params.grade));
+  const authorId = uuidParam(first(params.author));
 
   const [rows, options] = await Promise.all([
     listNeedsAttention(user, { gradeId, authorId }),

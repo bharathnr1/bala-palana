@@ -156,4 +156,40 @@ describe("listChildTimeline", () => {
     const rows = await getDb().select().from(vChildTimeline).where(eq(vChildTimeline.childId, childId));
     expect(rows).toHaveLength(0);
   });
+
+  it("pages through rows that share a timestamp without dropping any", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("Paged Child");
+    const at = new Date("2026-05-01T10:00:00Z");
+
+    // A group save gives every row the same `occurred_at` (D23), so the page
+    // boundary can fall inside one timestamp.
+    for (let index = 0; index < 60; index += 1) {
+      await createEntries(coordinator, {
+        childIds: [childId],
+        categoryKey: "observation",
+        note: `Entry ${index}`,
+        occurredAt: at,
+      });
+    }
+
+    const first = await listChildTimeline(coordinator, childId, { limit: 50 });
+    expect(first.events).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+
+    const last = first.events.at(-1);
+    expect(last).toBeDefined();
+    const second = await listChildTimeline(coordinator, childId, {
+      limit: 50,
+      before: last!.at,
+      beforeId: last!.kind === "entry" ? last!.entry.id : last!.id,
+    });
+
+    expect(second.events).toHaveLength(10);
+    expect(second.hasMore).toBe(false);
+    const ids = [...first.events, ...second.events].map((event) =>
+      event.kind === "entry" ? event.entry.id : event.id,
+    );
+    expect(new Set(ids).size).toBe(60);
+  });
 });

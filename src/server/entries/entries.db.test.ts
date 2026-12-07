@@ -1,15 +1,24 @@
 import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { addDaysISO, todayISO } from "@/lib/dates";
 import { strings } from "@/lib/strings";
 import { AppError } from "@/server/auth/errors";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { appUser, child, entry, entryTag, lookup } from "@/server/db/schema";
 
-import { addFollowUp, createEntries, deleteEntry, setEntryStatus, updateEntry } from "./mutations";
-import { getEntryWithThread, listEntriesForChild } from "./queries";
+import { listOpenFollowUps } from "../follow-ups/queries";
 import { observeLookups } from "./lookups";
+import {
+  addFollowUp,
+  createEntries,
+  deleteEntry,
+  setEntryStatus,
+  updateEntry,
+  updateEntrySchema,
+} from "./mutations";
+import { getEntryWithThread, listEntriesForChild } from "./queries";
 import { resetDatabase } from "../../../tests/db/helpers";
 
 beforeEach(async () => {
@@ -177,6 +186,9 @@ describe("observeLookups", () => {
 
     expect(forAdmin.categories.map((row) => row.key)).toContain("health");
     expect(forTeacher.categories.map((row) => row.key)).not.toContain("health");
+    // Neither can be saved from the quick observation screen (M2-02).
+    expect(forAdmin.categories.map((row) => row.key)).not.toContain("corrective_action");
+    expect(forAdmin.categories.map((row) => row.key)).not.toContain("alumni_interaction");
     expect(forTeacher.tags.length).toBeGreaterThan(0);
   });
 });
@@ -204,6 +216,45 @@ describe("updateEntry", () => {
 
     await updateEntry(coordinator, { id, note: "Edited by a coordinator." });
     expect((await entryRow(id)).note).toBe("Edited by a coordinator.");
+  });
+
+  it("clears a note and a follow-up date when the edit form submits them empty", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Cleared");
+    const created = await createEntries(teacher, {
+      childIds: [childId],
+      categoryKey: "observation",
+      note: "To clear.",
+      followUpOn: addDaysISO(todayISO(), 3),
+    });
+    const id = created.ids[0]!;
+
+    await updateEntry(teacher, updateEntrySchema.parse({ id, note: "", followUpOn: "" }));
+
+    const row = await entryRow(id);
+    expect(row.note).toBeNull();
+    expect(row.followUpOn).toBeNull();
+  });
+
+  it("opens a follow-up when a date is added to an entry that had none", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("New follow-up");
+    const created = await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "observation",
+      note: "Watch her reading.",
+    });
+    const id = created.ids[0]!;
+    expect((await entryRow(id)).status).toBeNull();
+
+    await updateEntry(
+      coordinator,
+      updateEntrySchema.parse({ id, followUpOn: addDaysISO(todayISO(), 2) }),
+    );
+
+    expect((await entryRow(id)).status).toBe("open");
+    const { rows } = await listOpenFollowUps(coordinator);
+    expect(rows.map((row) => (row.kind === "entry" ? row.entryId : null))).toContain(id);
   });
 });
 
@@ -330,5 +381,72 @@ describe("restricted filtering", () => {
       strings.entries.errors.notFound,
     );
     await expect(getEntryWithThread(admin, health.ids[0]!)).resolves.toBeTruthy();
+  });
+});
+
+describe("visibility guards", () => {
+  it("uses the entry's own visibility for edit, delete, close and reply", async () => {
+    const coordinator = await makeUser("coordinator");
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Hidden");
+
+    // The category's meta can change after an entry is written; the row's own
+    // visibility is what a reader may see (D13).
+    const [row] = await getDb()
+      .insert(entry)
+      .values({
+        childId,
+        categoryId: await categoryId("observation"),
+        note: "Private note.",
+        authorId: coordinator.id,
+        visibility: "restricted",
+      })
+      .returning({ id: entry.id });
+    const id = row!.id;
+
+    await expect(updateEntry(teacher, { id, note: "Changed." })).rejects.toThrow(
+      strings.entries.errors.notFound,
+    );
+    await expect(deleteEntry(teacher, { id })).rejects.toThrow(strings.entries.errors.notFound);
+    await expect(setEntryStatus(teacher, { id, status: "closed" })).rejects.toThrow(
+      strings.entries.errors.notFound,
+    );
+    await expect(addFollowUp(teacher, { parentId: id, note: "Reply." })).rejects.toThrow(AppError);
+  });
+
+  it("keeps a corrective action under a restricted concern restricted", async () => {
+    const coordinator = await makeUser("coordinator");
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Restricted concern");
+
+    const [concern] = await getDb()
+      .insert(entry)
+      .values({
+        childId,
+        categoryId: await categoryId("concern"),
+        note: "Restricted concern.",
+        authorId: coordinator.id,
+        visibility: "restricted",
+        status: "open",
+      })
+      .returning({ id: entry.id });
+
+    const action = await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "corrective_action",
+      parentId: concern!.id,
+      note: "Action.",
+    });
+
+    expect((await entryRow(action.ids[0]!)).visibility).toBe("restricted");
+    expect((await listEntriesForChild(teacher, childId)).rows).toHaveLength(0);
+    await expect(
+      createEntries(teacher, {
+        childIds: [childId],
+        categoryKey: "corrective_action",
+        parentId: concern!.id,
+        note: "Sneaky.",
+      }),
+    ).rejects.toThrow(AppError);
   });
 });

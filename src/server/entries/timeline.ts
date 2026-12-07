@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, lt, ne } from "drizzle-orm";
+import { and, desc, eq, lt, ne, or } from "drizzle-orm";
 
 import { assertCan, can } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
@@ -36,7 +36,7 @@ export type TimelinePage = {
 export async function listChildTimeline(
   user: SessionUser,
   childId: string,
-  options: { before?: Date; categoryKey?: string; limit?: number } = {},
+  options: { before?: Date; beforeId?: string; categoryKey?: string; limit?: number } = {},
 ): Promise<TimelinePage> {
   assertCan(user, "child.read");
   const limit = Math.min(options.limit ?? TIMELINE_PAGE_SIZE, TIMELINE_PAGE_SIZE);
@@ -50,7 +50,21 @@ export async function listChildTimeline(
   if (!can(user, "admission.read")) {
     conditions.push(ne(vChildTimeline.kind, "admission"));
   }
-  if (options.before) conditions.push(lt(vChildTimeline.at, options.before));
+  // The cursor is (at, ref_id), matching the order. A group save gives every
+  // row the same `occurred_at`, so a timestamp-only cursor would drop the rest
+  // of the group when it straddles a page boundary.
+  if (options.before && options.beforeId) {
+    const cursor = or(
+      lt(vChildTimeline.at, options.before),
+      and(
+        eq(vChildTimeline.at, options.before),
+        lt(vChildTimeline.refId, options.beforeId),
+      ),
+    );
+    if (cursor) conditions.push(cursor);
+  } else if (options.before) {
+    conditions.push(lt(vChildTimeline.at, options.before));
+  }
 
   if (options.categoryKey) {
     // A category filter means entries of that category; system rows stay out.

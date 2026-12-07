@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -31,8 +33,9 @@ async function createChild(page: Page, fullName: string): Promise<string> {
 test("a concern reaches Needs attention and clears when the coordinator closes it", async ({
   page,
 }) => {
-  // Unique per run, so a previous run's leftover child cannot be mistaken for it.
-  const childName = `FLOW Attention ${Date.now()}`;
+  // Unique per worker: the two Playwright projects run this spec in parallel
+  // against one database, so a timestamp alone can collide.
+  const childName = `FLOW Attention ${randomUUID()}`;
 
   await signIn(page, "Demo Admin");
   const childUrl = await createChild(page, childName);
@@ -73,7 +76,7 @@ test("a concern reaches Needs attention and clears when the coordinator closes i
 
 test("a teacher cannot see a health entry a coordinator recorded", async ({ page }) => {
   await signIn(page, "Demo Admin");
-  const childUrl = await createChild(page, `FLOW Health ${Date.now()}`);
+  const childUrl = await createChild(page, `FLOW Health ${randomUUID()}`);
   await signOut(page);
 
   await signIn(page, "Demo Coordinator");
@@ -89,4 +92,12 @@ test("a teacher cannot see a health entry a coordinator recorded", async ({ page
   await page.goto(`${childUrl}?tab=journey`);
   await expect(page.getByText("Clinic visit on Tuesday.")).toHaveCount(0);
   await expect(page.getByText("Restricted", { exact: true })).toHaveCount(0);
+});
+
+test("needs attention ignores a malformed filter instead of erroring", async ({ page }) => {
+  await signIn(page, "Demo Coordinator");
+  await page.goto("/attention?grade=not-a-uuid&author=also-bad");
+
+  await expect(page.locator("#attention-grade")).toBeVisible();
+  await expect(page.locator("#attention-author")).toBeVisible();
 });
