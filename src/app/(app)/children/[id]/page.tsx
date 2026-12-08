@@ -195,7 +195,7 @@ export default async function ChildProfilePage({
   // the achievement entries bring the level, result and certificate.
   const isSkills = active?.key === "skills";
   const skillsData = isSkills
-    ? await Promise.all([skillAreas(user, id), listAchievements(user, id, { before })])
+    ? await Promise.all([skillAreas(user, id), listAchievements(user, id, { before, beforeId })])
     : null;
 
   // The Fees tab (M7-02): dues, payments and the balance for each year; the

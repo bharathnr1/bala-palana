@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { assertCan, can } from "@/server/auth/permissions";
@@ -66,7 +66,7 @@ export async function skillAreas(user: SessionUser, childId: string): Promise<Sk
 export async function listAchievements(
   user: SessionUser,
   childId: string,
-  options: { before?: Date; limit?: number } = {},
+  options: { before?: Date; beforeId?: string; limit?: number } = {},
 ): Promise<AchievementPage> {
   assertCan(user, "child.read");
   const limit = Math.min(options.limit ?? ACHIEVEMENTS_PAGE_SIZE, ACHIEVEMENTS_PAGE_SIZE);
@@ -74,10 +74,24 @@ export async function listAchievements(
   const conditions = [
     eq(entry.childId, childId),
     isNull(entry.deletedAt),
+    // A follow-up note inherits its parent's category; it is not an
+    // achievement in its own right (M6-04).
+    isNull(entry.parentId),
     eq(category.key, "achievement"),
   ];
   if (!can(user, "restricted.read")) conditions.push(eq(entry.visibility, "staff"));
-  if (options.before) conditions.push(lt(entry.occurredAt, options.before));
+  // The cursor is (occurred_at, id), matching the order. Rows written in one
+  // transaction share `occurred_at`, so a timestamp-only cursor would drop the
+  // rest of the batch when it straddles a page boundary.
+  if (options.before && options.beforeId) {
+    const cursor = or(
+      lt(entry.occurredAt, options.before),
+      and(eq(entry.occurredAt, options.before), lt(entry.id, options.beforeId)),
+    );
+    if (cursor) conditions.push(cursor);
+  } else if (options.before) {
+    conditions.push(lt(entry.occurredAt, options.before));
+  }
 
   const rows = await getDb()
     .select({
