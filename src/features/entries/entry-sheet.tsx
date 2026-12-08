@@ -36,6 +36,7 @@ export function EntrySheet({
   canDelete,
   canClose,
   canCreate,
+  canAddFollowUp,
 }: {
   thread: EntryThread;
   backHref: string;
@@ -43,6 +44,7 @@ export function EntrySheet({
   canDelete: boolean;
   canClose: boolean;
   canCreate: boolean;
+  canAddFollowUp: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -110,14 +112,14 @@ export function EntrySheet({
       onClick={(event) => {
         if (event.target === dialogRef.current) close();
       }}
-      className="m-0 mt-auto max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-border bg-background p-0 backdrop:bg-foreground/30 sm:m-auto sm:rounded-2xl"
+      className="border-border bg-background backdrop:bg-foreground/30 m-0 mt-auto max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border p-0 sm:m-auto sm:rounded-2xl"
       aria-label={thread.entry.categoryLabel}
     >
       <div className="space-y-4 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
             <p className="text-sm font-semibold">{thread.entry.categoryLabel}</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               {thread.entry.authorName} · {formatDateTimeIST(thread.entry.occurredAt)}
             </p>
           </div>
@@ -165,7 +167,12 @@ export function EntrySheet({
                     ? strings.entries.sheet.saving
                     : strings.entries.sheet.saveEdit}
                 </Button>
-                <Button type="button" variant="outline" className="h-11" onClick={() => setMode("view")}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11"
+                  onClick={() => setMode("view")}
+                >
                   {strings.entries.sheet.cancel}
                 </Button>
               </div>
@@ -178,20 +185,20 @@ export function EntrySheet({
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {thread.entry.subjectLabel ? (
-                  <span className="rounded-full bg-muted px-2 py-0.5">
+                  <span className="bg-muted rounded-full px-2 py-0.5">
                     {thread.entry.subjectLabel}
                   </span>
                 ) : null}
                 {thread.entry.tags.map((tag) => (
                   <span
                     key={tag.key}
-                    className="rounded-full bg-secondary px-2 py-0.5 text-secondary-foreground"
+                    className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5"
                   >
                     {tag.label}
                   </span>
                 ))}
                 {thread.entry.followUpOn ? (
-                  <span className="rounded-full bg-muted px-2 py-0.5">
+                  <span className="bg-muted rounded-full px-2 py-0.5">
                     {isOpen ? strings.entries.timeline.open : strings.entries.timeline.closed} ·{" "}
                     {strings.entries.timeline.followUp(
                       isOpen
@@ -211,7 +218,7 @@ export function EntrySheet({
 
         {mode === "view" ? (
           <div className="flex flex-wrap gap-2">
-            {canCreate ? (
+            {canAddFollowUp ? (
               <Button
                 type="button"
                 variant="outline"
@@ -250,7 +257,12 @@ export function EntrySheet({
               </Button>
             ) : null}
             {canEdit ? (
-              <Button type="button" variant="outline" className="h-11" onClick={() => setMode("edit")}>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                onClick={() => setMode("edit")}
+              >
                 {strings.entries.sheet.edit}
               </Button>
             ) : null}
@@ -258,12 +270,14 @@ export function EntrySheet({
               <Button
                 type="button"
                 variant="ghost"
-                className="h-11 text-destructive"
+                className="text-destructive h-11"
                 loading={pendingKey === "delete"}
                 disabled={busy}
                 onClick={submitDelete}
               >
-                {pendingKey === "delete" ? strings.entries.sheet.deleting : strings.entries.sheet.delete}
+                {pendingKey === "delete"
+                  ? strings.entries.sheet.deleting
+                  : strings.entries.sheet.delete}
               </Button>
             ) : null}
           </div>
@@ -311,7 +325,12 @@ export function EntrySheet({
                   ? strings.entries.sheet.saving
                   : strings.entries.sheet.save}
               </Button>
-              <Button type="button" variant="outline" className="h-11" onClick={() => setMode("view")}>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                onClick={() => setMode("view")}
+              >
                 {strings.entries.sheet.cancel}
               </Button>
             </div>
@@ -324,10 +343,10 @@ export function EntrySheet({
 
 function ThreadLine({ entry, label }: { entry: EntryListItem; label: string }) {
   return (
-    <div className="rounded-lg bg-muted/50 p-3 text-sm">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+    <div className="bg-muted/50 rounded-lg p-3 text-sm">
+      <p className="text-muted-foreground text-xs font-medium">{label}</p>
       <p className="mt-1 whitespace-pre-wrap">{entry.note}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
+      <p className="text-muted-foreground mt-1 text-xs">
         {entry.authorName} · {formatDateTimeIST(entry.occurredAt)}
       </p>
     </div>
@@ -339,15 +358,14 @@ function ThreadList({ replies }: { replies: EntryListItem[] }) {
     <section aria-label={strings.entries.sheet.thread} className="space-y-2">
       <h3 className="text-sm font-semibold">{strings.entries.sheet.thread}</h3>
       {replies.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{strings.entries.sheet.repliesEmpty}</p>
+        <p className="text-muted-foreground text-sm">{strings.entries.sheet.repliesEmpty}</p>
       ) : (
         <ul className="space-y-2">
           {replies.map((reply) => (
-            <li key={reply.id} className="rounded-lg border border-border p-3 text-sm">
+            <li key={reply.id} className="border-border rounded-lg border p-3 text-sm">
               <p className="whitespace-pre-wrap">{reply.note}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {reply.categoryLabel} · {reply.authorName} ·{" "}
-                {formatDateTimeIST(reply.occurredAt)}
+              <p className="text-muted-foreground mt-1 text-xs">
+                {reply.categoryLabel} · {reply.authorName} · {formatDateTimeIST(reply.occurredAt)}
               </p>
             </li>
           ))}

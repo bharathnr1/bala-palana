@@ -4,7 +4,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { groupTimelineByAcademicYear } from "@/lib/timeline";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
-import { appUser, child, enrolment, entry, lookup } from "@/server/db/schema";
+import {
+  appUser,
+  child,
+  cycle,
+  enrolment,
+  entry,
+  lookup,
+  team,
+  teamMember,
+} from "@/server/db/schema";
 import { vChildTimeline } from "@/server/db/schema/views";
 import { resetDatabase } from "../../../tests/db/helpers";
 
@@ -74,15 +83,19 @@ describe("listChildTimeline", () => {
     });
 
     // An enrolment row is the other source in the view.
-    await getDb().insert(enrolment).values({
-      childId,
-      academicYear: "2025-26",
-      gradeId: await lookupId("grade", "grade_5"),
-      createdAt: new Date("2025-07-01T05:00:00Z"),
-    });
+    await getDb()
+      .insert(enrolment)
+      .values({
+        childId,
+        academicYear: "2025-26",
+        gradeId: await lookupId("grade", "grade_5"),
+        createdAt: new Date("2025-07-01T05:00:00Z"),
+      });
 
     const page = await listChildTimeline(admin, childId);
-    const notes = page.events.map((event) => (event.kind === "entry" ? event.entry.note : event.title));
+    const notes = page.events.map((event) =>
+      event.kind === "entry" ? event.entry.note : event.title,
+    );
 
     expect(notes).toEqual([
       "First day of the new year",
@@ -153,7 +166,10 @@ describe("listChildTimeline", () => {
       .set({ deletedAt: new Date() })
       .where(eq(entry.id, created.ids[0] ?? ""));
 
-    const rows = await getDb().select().from(vChildTimeline).where(eq(vChildTimeline.childId, childId));
+    const rows = await getDb()
+      .select()
+      .from(vChildTimeline)
+      .where(eq(vChildTimeline.childId, childId));
     expect(rows).toHaveLength(0);
   });
 
@@ -191,5 +207,27 @@ describe("listChildTimeline", () => {
       event.kind === "entry" ? event.entry.id : event.id,
     );
     expect(new Set(ids).size).toBe(60);
+  });
+
+  it("includes duty stints from the cycle's first day", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("Duty Child");
+    const dutyId = await lookupId("duty", "pooja");
+
+    const [cycleRow] = await getDb()
+      .insert(cycle)
+      .values({ startOn: "2026-11-01", endOn: "2026-11-15", status: "active" })
+      .returning({ id: cycle.id });
+    const [teamRow] = await getDb()
+      .insert(team)
+      .values({ cycleId: cycleRow!.id, dutyId, label: "Team A" })
+      .returning({ id: team.id });
+    await getDb().insert(teamMember).values({ teamId: teamRow!.id, childId, role: "lead" });
+
+    const page = await listChildTimeline(coordinator, childId);
+    const duty = page.events.find((event) => event.kind === "duty");
+
+    expect(duty).toBeDefined();
+    expect(duty?.kind === "duty" ? duty.title : null).toBe("Pooja");
   });
 });

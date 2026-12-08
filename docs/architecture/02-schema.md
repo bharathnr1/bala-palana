@@ -169,7 +169,7 @@ Each is created in the milestone that needs it (see [tasks](../../tasks/README.m
 | `fn_on_duty(p_duty uuid, p_on date)` | child_id, team_id, role for members active on that date | M3 |
 | `v_duty_counts` | child_id, duty_id, academic_year, cycles_served | M3 |
 | `v_open_follow_ups` | open entries and admissions with follow_up_on, owner, child; the reading query applies the visibility filter (D13) | M2 (admissions added in M5) |
-| `v_needs_attention` | child_id, open_concerns, overdue_follow_ups, concern_subjects, days_since_last_entry, last_author_id, reasons[]; built from staff-visible entries only, so every role reads the same rows (D13) | M2 |
+| `v_needs_attention` | child_id, open_concerns, overdue_follow_ups, concern_subjects, days_since_last_entry, last_author_id, reasons[]; built from staff-visible entries only, so every role reads the same rows (D13). Follow-up notes (`parent_id`) are not counted as open concerns; they still count as follow-ups and activity | M2 |
 | `v_child_timeline` | child_id, at, kind, title, ref_table, ref_id, visibility, category_key (union of entries, admission events, enrolments, assessments, duty stints); the reading query applies the visibility filter (D13) | M2 (sources added by later milestones) |
 | `v_fee_balance` | fee_id, child_id, due, paid, balance | M7 |
 | `v_grade_subject_summary` | academic_year, grade, term, subject, avg_pct, n | M4 |
@@ -207,6 +207,8 @@ Applied by a custom migration (idempotent: `on conflict (kind, key) do nothing`)
 ## Entry `details` schemas
 
 Registry in `src/server/entries/categories.ts`, keyed by category `key`. An unknown key means empty details.
+
+A follow-up note carries empty `details`, so it can only be added under a category whose schema accepts `{}` (observation, concern, corrective action, academic, health, or an admin-added category). Categories that require their own fields — skill, achievement, responsibility, alumni interaction — use their own forms instead.
 
 | Category key | `details` |
 |---|---|

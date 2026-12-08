@@ -11,7 +11,7 @@ import type { SessionUser } from "@/server/auth/session";
 import { mutate, type Tx } from "@/server/db/mutate";
 import { child, entry, entryTag, lookup } from "@/server/db/schema";
 
-import { categoryFlags, parseEntryDetails } from "./categories";
+import { categoryAllowsFollowUp, categoryFlags, parseEntryDetails } from "./categories";
 
 export { SELF_DELETE_WINDOW_MS };
 
@@ -27,13 +27,16 @@ const idList = z.preprocess((value) => {
     .filter(Boolean);
 }, z.array(z.uuid()).min(1).max(60));
 
-const keyList = z.preprocess((value) => {
-  if (typeof value !== "string") return value;
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}, z.array(z.string().trim().min(1).max(60)).max(20).optional());
+const keyList = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return value;
+    return value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  },
+  z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+);
 
 const optionalText = z.preprocess(blankToUndefined, z.string().trim().max(2000).optional());
 const requiredNote = z.string().trim().min(1).max(2000);
@@ -159,11 +162,9 @@ async function lookupId(tx: Tx, kind: string, key: string | undefined): Promise<
 }
 
 async function assertChildrenExist(tx: Tx, ids: string[]): Promise<void> {
-  const rows = await tx
-    .select({ id: child.id })
-    .from(child)
-    .where(inArray(child.id, ids));
-  if (rows.length !== ids.length) throw new AppError("NOT_FOUND", strings.entries.errors.childMissing);
+  const rows = await tx.select({ id: child.id }).from(child).where(inArray(child.id, ids));
+  if (rows.length !== ids.length)
+    throw new AppError("NOT_FOUND", strings.entries.errors.childMissing);
 }
 
 /**
@@ -286,10 +287,22 @@ export async function updateEntry(
     if (input.note !== undefined) patch.note = input.note;
     if (input.followUpOn !== undefined) {
       patch.followUpOn = input.followUpOn;
-      // A date turns a plain entry into a pending follow-up, exactly as it
-      // does on create; without this the row never reaches the follow-up
-      // lists, which read `status = 'open'`.
-      if (input.followUpOn !== null && row.status === null) patch.status = "open";
+      if (input.followUpOn !== null) {
+        // A date turns a plain entry into a pending follow-up, exactly as it
+        // does on create; without this the row never reaches the follow-up
+        // lists, which read `status = 'open'`.
+        if (row.status === null) {
+          patch.status = "open";
+          patch.closedAt = null;
+          patch.closedBy = null;
+        }
+      } else if (row.status === "open" && !categoryFlags(row.meta).opensFollowUp) {
+        // Clearing the date removes the pending follow-up. A concern stays
+        // open because its category opens one regardless of the date.
+        patch.status = null;
+        patch.closedAt = null;
+        patch.closedBy = null;
+      }
     }
 
     if (input.details !== undefined) {
@@ -321,6 +334,7 @@ type EditableEntry = {
   authorId: string;
   createdAt: Date;
   categoryKey: string;
+  meta: Record<string, unknown>;
   status: "open" | "closed" | null;
 };
 
@@ -332,6 +346,7 @@ async function editableEntry(tx: Tx, id: string, user: SessionUser): Promise<Edi
       authorId: entry.authorId,
       createdAt: entry.createdAt,
       categoryKey: lookup.key,
+      meta: lookup.meta,
       status: entry.status,
       visibility: entry.visibility,
     })
@@ -365,7 +380,10 @@ export async function deleteEntry(
       }
     }
 
-    await tx.update(entry).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(entry.id, input.id));
+    await tx
+      .update(entry)
+      .set({ deletedAt: new Date(), updatedAt: new Date() })
+      .where(eq(entry.id, input.id));
     return { id: input.id, childId: row.childId };
   });
 }
@@ -396,7 +414,9 @@ export async function setEntryStatus(
     if (row.status === input.status) {
       throw new AppError(
         "CONFLICT",
-        input.status === "closed" ? strings.entries.errors.alreadyClosed : strings.entries.errors.alreadyOpen,
+        input.status === "closed"
+          ? strings.entries.errors.alreadyClosed
+          : strings.entries.errors.alreadyOpen,
       );
     }
 
@@ -428,14 +448,21 @@ export async function addFollowUp(
         id: entry.id,
         childId: entry.childId,
         categoryId: entry.categoryId,
+        categoryKey: lookup.key,
         visibility: entry.visibility,
       })
       .from(entry)
+      .innerJoin(lookup, eq(entry.categoryId, lookup.id))
       .where(and(eq(entry.id, input.parentId), isNull(entry.deletedAt)))
       .limit(1);
 
     if (!parent) throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
     if (parent.visibility === "restricted") assertCan(user, "restricted.read");
+    // A follow-up note has no details of its own; a category that requires
+    // them would produce a malformed entry (02-schema § Entry details).
+    if (!categoryAllowsFollowUp(parent.categoryKey)) {
+      throw new AppError("INVALID", strings.entries.errors.followUpCategory);
+    }
 
     const [row] = await tx
       .insert(entry)
