@@ -46,9 +46,17 @@ export function entryDetailsSchema(key: string): z.ZodObject<z.ZodRawShape> {
   return ENTRY_CATEGORY_REGISTRY[key]?.details ?? emptyDetails;
 }
 
+/**
+ * Whether a plain follow-up note can hang under this category. A follow-up
+ * carries no `details`, so categories that require their own fields (skill,
+ * achievement, responsibility, alumni interaction) must use their own form.
+ */
+export function categoryAllowsFollowUp(key: string): boolean {
+  return entryDetailsSchema(key).safeParse({}).success;
+}
+
 export type EntryDetailsResult =
-  | { ok: true; details: Record<string, unknown> }
-  | { ok: false; path: string };
+  { ok: true; details: Record<string, unknown> } | { ok: false; path: string };
 
 /**
  * Validates `details` for a category. An unknown category keeps `{}` — the

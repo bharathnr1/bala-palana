@@ -99,7 +99,7 @@ export function HealthTab({
             <Link
               href={`/children/${childId}?tab=health&before=${encodeURIComponent(
                 last.occurredAt.toISOString(),
-              )}`}
+              )}&beforeId=${last.id}`}
               className="text-primary text-sm underline-offset-4 hover:underline"
             >
               {strings.entries.timeline.showEarlier}

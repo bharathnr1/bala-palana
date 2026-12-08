@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AppLink as Link } from "@/components/app-link";
 import { notFound } from "next/navigation";
+import { z } from "zod";
 
 import { ChildAvatar } from "@/components/child-avatar";
 import { EmptyState } from "@/components/empty-state";
@@ -27,6 +28,7 @@ import { getAdmissionForChild } from "@/server/admissions/queries";
 import { requireScreen } from "@/server/auth/guards";
 import { childLookups, currentAcademicYear, getChild } from "@/server/children/queries";
 import { childDutyCounts, childDutyHistory, childResponsibilities } from "@/server/duties/profile";
+import { categoryAllowsFollowUp } from "@/server/entries/categories";
 import { entryCategories } from "@/server/entries/lookups";
 import { getEntryWithThread, listEntriesForChild } from "@/server/entries/queries";
 import { listChildTimeline } from "@/server/entries/timeline";
@@ -75,7 +77,14 @@ export default async function ChildProfilePage({
 }) {
   const user = await requireScreen("child.read");
   const { id } = await params;
-  const { tab, category, year, before: beforeParam, entry: entryParam } = await searchParams;
+  const {
+    tab,
+    category,
+    year,
+    before: beforeParam,
+    beforeId: beforeIdParam,
+    entry: entryParam,
+  } = await searchParams;
 
   const tabs = TABS.filter((entry) => can(user, entry.action));
   const requested = first(tab);
@@ -154,6 +163,11 @@ export default async function ChildProfilePage({
   const beforeRaw = first(beforeParam);
   const parsedBefore = beforeRaw ? new Date(beforeRaw) : undefined;
   const before = parsedBefore && !Number.isNaN(parsedBefore.getTime()) ? parsedBefore : undefined;
+  // Health pages through entries written in one transaction, which share
+  // `occurred_at`; the id breaks the tie (M2-01).
+  const beforeIdRaw = first(beforeIdParam);
+  const parsedBeforeId = beforeIdRaw ? z.uuid().safeParse(beforeIdRaw) : null;
+  const beforeId = parsedBeforeId?.success ? parsedBeforeId.data : undefined;
 
   // The Health tab (M6-01): the full profile and the child's health notes,
   // both behind `restricted.read`.
@@ -161,7 +175,7 @@ export default async function ChildProfilePage({
   const healthData = isHealth
     ? await Promise.all([
         getHealthProfile(user, id),
-        listEntriesForChild(user, id, { categoryKey: "health", before }),
+        listEntriesForChild(user, id, { categoryKey: "health", before, beforeId }),
       ])
     : null;
 
@@ -205,6 +219,9 @@ export default async function ChildProfilePage({
     ? can(user, "entry.delete_any") ||
       (can(user, "entry.edit_own") && isAuthor && withinSelfDeleteWindow(thread.entry.createdAt))
     : false;
+  const canCreateEntry = can(user, "entry.create");
+  const canAddFollowUp =
+    canCreateEntry && thread ? categoryAllowsFollowUp(thread.entry.categoryKey) : false;
 
   const subtitle = profile.enrolment
     ? [profile.enrolment.gradeLabel, profile.enrolment.groupLabel].filter(Boolean).join(" · ")
@@ -393,7 +410,8 @@ export default async function ChildProfilePage({
           canEdit={canEditEntry}
           canDelete={canDeleteEntry}
           canClose={can(user, "entry.close_follow_up")}
-          canCreate={can(user, "entry.create")}
+          canCreate={canCreateEntry}
+          canAddFollowUp={canAddFollowUp}
         />
       ) : null}
     </>

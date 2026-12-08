@@ -1,6 +1,8 @@
 import { TZDate } from "@date-fns/tz";
 import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 
+import { strings } from "./strings";
+
 /** All display dates and "today" are computed in India Standard Time (D15). */
 export const TIME_ZONE = "Asia/Kolkata";
 
@@ -61,13 +63,10 @@ export function daysBetween(fromISO: string, toISO: string): number {
  */
 export function relativeDueLabel(dueISO: string, todayISODate: string = todayISO()): string {
   const days = daysBetween(todayISODate, dueISO);
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  if (days < 0) {
-    const overdue = Math.abs(days);
-    return overdue === 1 ? "1 day overdue" : `${overdue} days overdue`;
-  }
-  if (days <= 14) return `in ${days} days`;
+  if (days === 0) return strings.dates.today;
+  if (days === 1) return strings.dates.tomorrow;
+  if (days < 0) return strings.dates.overdue(Math.abs(days));
+  if (days <= 14) return strings.dates.inDays(days);
   return formatDate(dueISO);
 }
 

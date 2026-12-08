@@ -6,7 +6,7 @@ import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { appUser, child, enrolment, entry, lookup, setting } from "@/server/db/schema";
 import { vNeedsAttention } from "@/server/db/schema/views";
-import { createEntries, setEntryStatus } from "@/server/entries/mutations";
+import { addFollowUp, createEntries, setEntryStatus } from "@/server/entries/mutations";
 import { resetDatabase } from "../../../tests/db/helpers";
 
 import { attentionCount, listNeedsAttention } from "./queries";
@@ -80,6 +80,30 @@ describe("v_needs_attention", () => {
     expect(await flagged(childId)).toBeUndefined();
   });
 
+  it("does not count a follow-up note as another open concern", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild();
+    const concern = await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      note: "Needs help with reading.",
+    });
+
+    await addFollowUp(coordinator, {
+      parentId: concern.ids[0]!,
+      note: "Spoke to the parent.",
+      followUpOn: addDaysISO(todayISO(), 3),
+    });
+
+    const open = await flagged(childId);
+    expect(open?.openConcerns).toBe(1);
+    expect(open?.reasons).toContain("open_concerns");
+
+    // Closing the concern clears the flag; the follow-up note is not a concern.
+    await setEntryStatus(coordinator, { id: concern.ids[0] ?? "", status: "closed" });
+    expect(await flagged(childId)).toBeUndefined();
+  });
+
   it("flags an overdue follow-up at its date and clears when it moves", async () => {
     const coordinator = await makeUser("coordinator");
     const childId = await makeChild();
@@ -133,10 +157,7 @@ describe("v_needs_attention", () => {
 
     await expect(flagged(childId)).resolves.toBeUndefined();
 
-    await getDb()
-      .update(setting)
-      .set({ value: 10 })
-      .where(eq(setting.key, "needs_attention_days"));
+    await getDb().update(setting).set({ value: 10 }).where(eq(setting.key, "needs_attention_days"));
 
     expect((await flagged(childId))?.reasons).toContain("stale");
   });
@@ -183,10 +204,12 @@ describe("listNeedsAttention", () => {
     const gradeId = await lookupId("grade", "grade_5");
     const year = "2026-27";
 
-    await getDb().insert(enrolment).values([
-      { childId: calm, academicYear: year, gradeId },
-      { childId: urgent, academicYear: year, gradeId },
-    ]);
+    await getDb()
+      .insert(enrolment)
+      .values([
+        { childId: calm, academicYear: year, gradeId },
+        { childId: urgent, academicYear: year, gradeId },
+      ]);
 
     await createEntries(coordinator, {
       childIds: [urgent],
@@ -209,10 +232,12 @@ describe("listNeedsAttention", () => {
     const grade5 = await lookupId("grade", "grade_5");
     const grade6 = await lookupId("grade", "grade_6");
 
-    await getDb()
-      .insert(enrolment)
-      .values({ childId, academicYear: "2026-27", gradeId: grade5 });
-    await createEntries(coordinator, { childIds: [childId], categoryKey: "concern", note: "Help." });
+    await getDb().insert(enrolment).values({ childId, academicYear: "2026-27", gradeId: grade5 });
+    await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      note: "Help.",
+    });
 
     expect(await listNeedsAttention(coordinator, { gradeId: grade5 })).toHaveLength(1);
     expect(await listNeedsAttention(coordinator, { gradeId: grade6 })).toHaveLength(0);
@@ -222,7 +247,11 @@ describe("listNeedsAttention", () => {
     const coordinator = await makeUser("coordinator");
     const childId = await makeChild();
 
-    await createEntries(coordinator, { childIds: [childId], categoryKey: "concern", note: "Help." });
+    await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      note: "Help.",
+    });
 
     const rows = await listNeedsAttention(coordinator);
     expect(rows.some((row) => row.childId === childId)).toBe(true);
@@ -231,7 +260,11 @@ describe("listNeedsAttention", () => {
   it("counts the flagged children for the Home card", async () => {
     const coordinator = await makeUser("coordinator");
     const childId = await makeChild();
-    await createEntries(coordinator, { childIds: [childId], categoryKey: "concern", note: "Help." });
+    await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      note: "Help.",
+    });
 
     expect(await attentionCount(coordinator)).toBe(1);
   });

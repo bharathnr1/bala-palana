@@ -117,7 +117,11 @@ describe("createEntries", () => {
     const childId = await makeChild("Action");
 
     await expect(
-      createEntries(admin, { childIds: [childId], categoryKey: "corrective_action", note: "No parent" }),
+      createEntries(admin, {
+        childIds: [childId],
+        categoryKey: "corrective_action",
+        note: "No parent",
+      }),
     ).rejects.toThrow(AppError);
 
     const observation = await createEntries(admin, {
@@ -234,6 +238,26 @@ describe("updateEntry", () => {
     const row = await entryRow(id);
     expect(row.note).toBeNull();
     expect(row.followUpOn).toBeNull();
+    // Clearing the date removes the pending follow-up.
+    expect(row.status).toBeNull();
+  });
+
+  it("keeps a concern open when its follow-up date is cleared", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("Concern stays open");
+    const created = await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      note: "Needs help.",
+      followUpOn: addDaysISO(todayISO(), 3),
+    });
+    const id = created.ids[0]!;
+
+    await updateEntry(coordinator, updateEntrySchema.parse({ id, followUpOn: "" }));
+
+    const row = await entryRow(id);
+    expect(row.followUpOn).toBeNull();
+    expect(row.status).toBe("open");
   });
 
   it("opens a follow-up when a date is added to an entry that had none", async () => {
@@ -351,6 +375,25 @@ describe("status and thread", () => {
     const thread = await getEntryWithThread(teacher, parentId);
     expect(thread.replies.map((row) => row.id)).toEqual([reply.id]);
   });
+
+  it("refuses a follow-up note under a category that needs its own details", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Achievement");
+    const achievement = await createEntries(teacher, {
+      childIds: [childId],
+      categoryKey: "achievement",
+      note: "Won the race.",
+      details: {
+        event: "Sports day",
+        levelId: crypto.randomUUID(),
+        resultId: crypto.randomUUID(),
+      },
+    });
+
+    await expect(
+      addFollowUp(teacher, { parentId: achievement.ids[0]!, note: "Certificate pending." }),
+    ).rejects.toThrow(strings.entries.errors.followUpCategory);
+  });
 });
 
 describe("restricted filtering", () => {
@@ -448,5 +491,41 @@ describe("visibility guards", () => {
         note: "Sneaky.",
       }),
     ).rejects.toThrow(AppError);
+  });
+});
+
+describe("listEntriesForChild paging", () => {
+  it("pages through entries that share a timestamp without dropping any", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("Paged Child");
+    const at = new Date("2026-05-01T10:00:00Z");
+
+    // Rows written in one transaction share `occurred_at`, so the page
+    // boundary can fall inside one timestamp.
+    for (let index = 0; index < 60; index += 1) {
+      await createEntries(coordinator, {
+        childIds: [childId],
+        categoryKey: "observation",
+        note: `Entry ${index}`,
+        occurredAt: at,
+      });
+    }
+
+    const first = await listEntriesForChild(coordinator, childId, { limit: 50 });
+    expect(first.rows).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+
+    const last = first.rows.at(-1);
+    expect(last).toBeDefined();
+    const second = await listEntriesForChild(coordinator, childId, {
+      limit: 50,
+      before: last!.occurredAt,
+      beforeId: last!.id,
+    });
+
+    expect(second.rows).toHaveLength(10);
+    expect(second.hasMore).toBe(false);
+    const ids = [...first.rows, ...second.rows].map((row) => row.id);
+    expect(new Set(ids).size).toBe(60);
   });
 });

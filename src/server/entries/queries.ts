@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { strings } from "@/lib/strings";
@@ -129,7 +129,7 @@ export async function listEntriesByIds(
 export async function listEntriesForChild(
   user: SessionUser,
   childId: string,
-  options: { before?: Date; limit?: number; categoryKey?: string } = {},
+  options: { before?: Date; beforeId?: string; limit?: number; categoryKey?: string } = {},
 ): Promise<ChildEntries> {
   assertCan(user, "child.read");
   const limit = Math.min(options.limit ?? ENTRIES_PAGE_SIZE, ENTRIES_PAGE_SIZE);
@@ -137,7 +137,18 @@ export async function listEntriesForChild(
   const conditions = [eq(entry.childId, childId), isNull(entry.deletedAt)];
   const visibility = visibleTo(user);
   if (visibility) conditions.push(visibility);
-  if (options.before) conditions.push(lt(entry.occurredAt, options.before));
+  // The cursor is (occurred_at, id), matching the order. Rows written in one
+  // transaction share `occurred_at`, so a timestamp-only cursor would drop the
+  // rest of the batch when it straddles a page boundary.
+  if (options.before && options.beforeId) {
+    const cursor = or(
+      lt(entry.occurredAt, options.before),
+      and(eq(entry.occurredAt, options.before), lt(entry.id, options.beforeId)),
+    );
+    if (cursor) conditions.push(cursor);
+  } else if (options.before) {
+    conditions.push(lt(entry.occurredAt, options.before));
+  }
   // The Health tab (M6-01) asks for one category; the visibility filter above
   // still applies, so a teacher's list stays empty.
   if (options.categoryKey) conditions.push(eq(category.key, options.categoryKey));
@@ -149,7 +160,7 @@ export async function listEntriesForChild(
     .innerJoin(author, eq(entry.authorId, author.id))
     .leftJoin(subject, eq(entry.subjectId, subject.id))
     .where(and(...conditions))
-    .orderBy(desc(entry.occurredAt))
+    .orderBy(desc(entry.occurredAt), desc(entry.id))
     .limit(limit + 1);
 
   const hasMore = rows.length > limit;
