@@ -33,7 +33,8 @@ export const vChildTimeline = pgView("v_child_timeline", {
 
 /**
  * Skills and achievements per child and academic year (M6-04). Labels, not
- * ids, and only staff-visible entries feed it (D13).
+ * ids, and only top-level staff-visible entries feed it (D13); follow-up
+ * notes inherit a category but are not achievements or skills.
  */
 export const vAchievements = pgView("v_achievements", {
   childId: uuid("child_id").notNull(),

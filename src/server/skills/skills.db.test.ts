@@ -180,4 +180,96 @@ describe("skills and achievements (M6-04)", () => {
       .where(eq(vAchievements.childId, childId));
     expect(teacherView).toEqual([]);
   });
+
+  it("pages through achievements that share a timestamp without dropping any", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild();
+    const levelId = await lookupId("achievement_level", "school");
+    const resultId = await lookupId("achievement_result", "first");
+    const at = new Date("2026-05-01T10:00:00Z");
+
+    // Rows written in one transaction share `occurred_at`, so the page
+    // boundary can fall inside one timestamp.
+    for (let index = 0; index < 60; index += 1) {
+      await createEntries(teacher, {
+        childIds: [childId],
+        categoryKey: "achievement",
+        note: `Achievement ${index}`,
+        occurredAt: at,
+        details: { event: `Event ${index}`, levelId, resultId },
+      });
+    }
+
+    const first = await listAchievements(teacher, childId, { limit: 50 });
+    expect(first.rows).toHaveLength(50);
+    expect(first.hasMore).toBe(true);
+
+    const last = first.rows.at(-1);
+    expect(last).toBeDefined();
+    const second = await listAchievements(teacher, childId, {
+      limit: 50,
+      before: last!.occurredAt,
+      beforeId: last!.id,
+    });
+
+    expect(second.rows).toHaveLength(10);
+    expect(second.hasMore).toBe(false);
+    const ids = [...first.rows, ...second.rows].map((row) => row.id);
+    expect(new Set(ids).size).toBe(60);
+  });
+
+  it("does not count follow-up notes as achievements or skills", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild();
+    const levelId = await lookupId("achievement_level", "school");
+    const resultId = await lookupId("achievement_result", "first");
+    const areaId = await lookupId("skill_area", "music");
+
+    const achievement = await createEntries(teacher, {
+      childIds: [childId],
+      categoryKey: "achievement",
+      note: "Won the recitation.",
+      details: { event: "Recitation", levelId, resultId },
+    });
+    const skill = await createEntries(teacher, {
+      childIds: [childId],
+      categoryKey: "skill",
+      note: "Learned a raga.",
+      details: { areaId },
+    });
+
+    // Simulate rows written before the M2 follow-up guard.
+    await getDb()
+      .insert(entry)
+      .values([
+        {
+          childId,
+          categoryId: await lookupId("entry_category", "achievement"),
+          parentId: achievement.ids[0]!,
+          note: "Certificate pending.",
+          details: {},
+          authorId: teacher.id,
+        },
+        {
+          childId,
+          categoryId: await lookupId("entry_category", "skill"),
+          parentId: skill.ids[0]!,
+          note: "Practised again.",
+          details: {},
+          authorId: teacher.id,
+        },
+      ]);
+
+    const page = await listAchievements(teacher, childId);
+    expect(page.rows.map((row) => row.id)).toEqual([achievement.ids[0]]);
+
+    const viewRows = await getDb()
+      .select()
+      .from(vAchievements)
+      .where(eq(vAchievements.childId, childId));
+    expect(viewRows).toHaveLength(2);
+    expect(viewRows.filter((row) => row.level !== null)).toHaveLength(1);
+
+    expect(await skillAreas(teacher, childId)).toEqual([{ area: "Music", count: 1 }]);
+  });
 });
