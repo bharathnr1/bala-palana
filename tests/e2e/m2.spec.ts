@@ -101,3 +101,12 @@ test("needs attention ignores a malformed filter instead of erroring", async ({ 
   await expect(page.locator("#attention-grade")).toBeVisible();
   await expect(page.locator("#attention-author")).toBeVisible();
 });
+
+test("management does not see the Observe action on a child profile", async ({ page }) => {
+  await signIn(page, "Demo Management");
+  await page.goto("/children");
+  await page.locator("#main-content a[href^='/children/']").first().click();
+  await expect(page).toHaveURL(/\/children\/[0-9a-f-]{36}$/);
+
+  await expect(page.getByRole("link", { name: "Observe" })).toHaveCount(0);
+});

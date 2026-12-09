@@ -336,6 +336,7 @@ export const strings = {
       deleteTooLate: "You can only delete your own entry within 24 hours.",
       alreadyClosed: "That follow-up is already closed.",
       alreadyOpen: "That follow-up is already open.",
+      notAFollowUp: "That entry is not a follow-up.",
       unknownLookup: (kind: string, key: string) => `Unknown ${kind} "${key}".`,
     },
     timeline: {
@@ -360,7 +361,7 @@ export const strings = {
       close: "Close",
       thread: "Thread",
       repliesEmpty: "No follow-ups yet.",
-      parent: "Concern",
+      parent: "In reply to",
       addFollowUp: "Add a follow-up",
       addCorrective: "Add a corrective action",
       followUpNote: "What was done",

@@ -260,6 +260,28 @@ describe("updateEntry", () => {
     expect(row.status).toBe("open");
   });
 
+  it("clears the open status of a follow-up note when its date is cleared", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("Note follow-up");
+    const concern = await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      note: "Needs help.",
+    });
+    const note = await addFollowUp(coordinator, {
+      parentId: concern.ids[0]!,
+      note: "Spoke to the parent.",
+      followUpOn: addDaysISO(todayISO(), 2),
+    });
+    expect((await entryRow(note.id)).status).toBe("open");
+
+    await updateEntry(coordinator, updateEntrySchema.parse({ id: note.id, followUpOn: "" }));
+
+    const row = await entryRow(note.id);
+    expect(row.followUpOn).toBeNull();
+    expect(row.status).toBeNull();
+  });
+
   it("opens a follow-up when a date is added to an entry that had none", async () => {
     const coordinator = await makeUser("coordinator");
     const childId = await makeChild("New follow-up");
@@ -357,6 +379,48 @@ describe("status and thread", () => {
     const reopened = await entryRow(id);
     expect(reopened.status).toBe("open");
     expect(reopened.closedAt).toBeNull();
+  });
+
+  it("refuses to close or reopen a plain entry that is not a follow-up", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Plain observation");
+    const created = await createEntries(teacher, {
+      childIds: [childId],
+      categoryKey: "observation",
+      note: "Just an observation.",
+    });
+    const id = created.ids[0]!;
+
+    await expect(setEntryStatus(teacher, { id, status: "closed" })).rejects.toThrow(
+      strings.entries.errors.notAFollowUp,
+    );
+    await expect(setEntryStatus(teacher, { id, status: "open" })).rejects.toThrow(
+      strings.entries.errors.notAFollowUp,
+    );
+    expect((await entryRow(id)).status).toBeNull();
+  });
+
+  it("refuses a corrective action under a follow-up note", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("Nested action");
+    const concern = await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      note: "Needs help.",
+    });
+    const note = await addFollowUp(coordinator, {
+      parentId: concern.ids[0]!,
+      note: "Spoke to the parent.",
+    });
+
+    await expect(
+      createEntries(coordinator, {
+        childIds: [childId],
+        categoryKey: "corrective_action",
+        parentId: note.id,
+        note: "Not under the concern.",
+      }),
+    ).rejects.toThrow(strings.entries.errors.followUpParent);
   });
 
   it("adds a follow-up as a child row and returns the thread", async () => {

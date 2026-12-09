@@ -245,9 +245,11 @@ export default async function ChildProfilePage({
           {medicalAlerts ? <MedicalAlertBanner text={medicalAlerts} /> : null}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <Button asChild variant="outline" className="h-11">
-            <Link href={`/observe?child=${profile.id}`}>{strings.children.observe}</Link>
-          </Button>
+          {canCreateEntry ? (
+            <Button asChild variant="outline" className="h-11">
+              <Link href={`/observe?child=${profile.id}`}>{strings.children.observe}</Link>
+            </Button>
+          ) : null}
           {can(user, "alumni.write") &&
           profile.stage !== "alumna" &&
           profile.stage !== "withdrawn" ? (
