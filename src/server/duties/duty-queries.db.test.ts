@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { addDaysISO, formatDateIST, todayISO } from "@/lib/dates";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { appUser, child, cycle, lookup, team, teamMember } from "@/server/db/schema";
@@ -173,8 +174,8 @@ describe("v_duty_counts", () => {
     const childId = await makeChild("COUNTED Child");
 
     for (const [startOn, endOn] of [
-      ["2026-11-01", "2026-11-15"],
-      ["2026-11-16", "2026-11-30"],
+      ["2020-11-01", "2020-11-15"],
+      ["2020-11-16", "2020-11-30"],
     ] as const) {
       const cycleId = await makeCycle(startOn, endOn);
       const teamId = await makeTeam(cycleId, pooja);
@@ -185,18 +186,72 @@ describe("v_duty_counts", () => {
       sql`select academic_year, cycles_served from v_duty_counts where child_id = ${childId} and duty_id = ${pooja}`,
     );
 
-    expect(row?.academic_year).toBe("2026-27");
+    expect(row?.academic_year).toBe("2020-21");
     expect(Number(row?.cycles_served)).toBe(2);
   });
 
   it("leaves skipped cycles out of the count", async () => {
     const pooja = await dutyId("pooja");
     const childId = await makeChild("SKIP Child");
-    const cycleId = await makeCycle("2026-11-01", "2026-11-15", "skipped");
+    const cycleId = await makeCycle("2020-11-01", "2020-11-15", "skipped");
     const teamId = await makeTeam(cycleId, pooja);
     await getDb().insert(teamMember).values({ teamId, childId });
 
     const rows = await getDb().execute(sql`select * from v_duty_counts where child_id = ${childId}`);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("does not count a cycle that has not started yet", async () => {
+    const pooja = await dutyId("pooja");
+    const childId = await makeChild("FUTURE CYCLE Child");
+    const cycleId = await makeCycle("2099-01-01", "2099-01-15");
+    const teamId = await makeTeam(cycleId, pooja);
+    await getDb().insert(teamMember).values({ teamId, childId });
+
+    const rows = await getDb().execute(sql`select * from v_duty_counts where child_id = ${childId}`);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("does not count a mid-cycle stint before its from_on day", async () => {
+    const pooja = await dutyId("pooja");
+    const childId = await makeChild("FUTURE START Child");
+    const cycleId = await makeCycle(addDaysISO(todayISO(), -5), addDaysISO(todayISO(), 5));
+    const teamId = await makeTeam(cycleId, pooja);
+    await getDb()
+      .insert(teamMember)
+      .values({ teamId, childId, fromOn: addDaysISO(todayISO(), 2) });
+
+    const rows = await getDb().execute(sql`select * from v_duty_counts where child_id = ${childId}`);
+    expect(rows).toHaveLength(0);
+  });
+});
+
+describe("v_child_timeline duty stints", () => {
+  it("dates a mid-cycle stint from its from_on day", async () => {
+    const pooja = await dutyId("pooja");
+    const childId = await makeChild("TIMELINE Child");
+    const cycleId = await makeCycle("2020-11-01", "2020-11-15");
+    const teamId = await makeTeam(cycleId, pooja);
+    await getDb().insert(teamMember).values({ teamId, childId, fromOn: "2020-11-08" });
+
+    const [row] = await getDb().execute<{ at: Date; title: string }>(
+      sql`select at, title from v_child_timeline where child_id = ${childId} and kind = 'duty'`,
+    );
+
+    expect(row?.title).toBe("Pooja");
+    expect(formatDateIST(row?.at ?? new Date(0))).toBe("8 Nov 2020");
+  });
+
+  it("leaves a future cycle's stint out until it starts", async () => {
+    const pooja = await dutyId("pooja");
+    const childId = await makeChild("FUTURE TIMELINE Child");
+    const cycleId = await makeCycle("2099-01-01", "2099-01-15");
+    const teamId = await makeTeam(cycleId, pooja);
+    await getDb().insert(teamMember).values({ teamId, childId });
+
+    const rows = await getDb().execute(
+      sql`select * from v_child_timeline where child_id = ${childId} and kind = 'duty'`,
+    );
     expect(rows).toHaveLength(0);
   });
 });

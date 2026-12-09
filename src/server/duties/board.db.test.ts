@@ -6,7 +6,13 @@ import { getDb } from "@/server/db/client";
 import { appUser, child, cycle, lookup, team, teamMember } from "@/server/db/schema";
 import { resetDatabase } from "../../../tests/db/helpers";
 
-import { addTeamMembers, copyCycleTeams, moveTeamMember, setMemberDates } from "./mutations";
+import {
+  addTeamMembers,
+  copyCycleTeams,
+  createTeam,
+  moveTeamMember,
+  setMemberDates,
+} from "./mutations";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -26,13 +32,23 @@ async function makeUser(role: SessionUser["role"]): Promise<SessionUser> {
   return { id: row.id, name: `TEST ${role} ${userCount}`, email, role };
 }
 
-async function dutyId(): Promise<string> {
+async function dutyId(key = "pooja"): Promise<string> {
   const [row] = await getDb()
     .select({ id: lookup.id })
     .from(lookup)
-    .where(sql`${lookup.kind} = 'duty' and ${lookup.key} = 'pooja'`)
+    .where(sql`${lookup.kind} = 'duty' and ${lookup.key} = ${key}`)
     .limit(1);
   if (!row) throw new Error("missing duty");
+  return row.id;
+}
+
+async function lookupId(kind: string, key: string): Promise<string> {
+  const [row] = await getDb()
+    .select({ id: lookup.id })
+    .from(lookup)
+    .where(sql`${lookup.kind} = ${kind} and ${lookup.key} = ${key}`)
+    .limit(1);
+  if (!row) throw new Error("missing lookup");
   return row.id;
 }
 
@@ -62,6 +78,26 @@ async function makeTeam(cycleId: string, duty: string): Promise<string> {
   if (!row) throw new Error("insert failed");
   return row.id;
 }
+
+describe("createTeam", () => {
+  it("refuses a retired duty and a lookup that is not a duty", async () => {
+    const admin = await makeUser("admin");
+    const cycleId = await makeCycle("2026-11-01", "2026-11-15");
+    const retired = await dutyId("hall_cleaning");
+    await getDb().update(lookup).set({ active: false }).where(eq(lookup.id, retired));
+
+    await expect(createTeam(admin, { cycleId, dutyId: retired })).rejects.toThrow(
+      /no longer available/i,
+    );
+
+    const grade = await lookupId("grade", "grade_1");
+    await expect(createTeam(admin, { cycleId, dutyId: grade })).rejects.toThrow(
+      /no longer available/i,
+    );
+
+    expect(await getDb().select().from(team)).toHaveLength(0);
+  });
+});
 
 describe("copyCycleTeams", () => {
   it("reproduces teams and leads and skips children who are no longer students", async () => {
@@ -100,6 +136,41 @@ describe("copyCycleTeams", () => {
     expect(roster.map((row) => row.childId).sort()).toEqual([lead, member].sort());
     expect(roster.find((row) => row.childId === lead)?.role).toBe("lead");
     expect(roster.some((row) => row.childId === alumna)).toBe(false);
+  });
+
+  it("skips teams whose duty was retired", async () => {
+    const admin = await makeUser("admin");
+    const pooja = await dutyId();
+    const retired = await dutyId("hall_cleaning");
+    const source = await makeCycle("2026-11-01", "2026-11-15");
+    const target = await makeCycle("2026-11-16", "2026-11-30");
+    await makeTeam(source, pooja);
+    await makeTeam(source, retired);
+    await getDb().update(lookup).set({ active: false }).where(eq(lookup.id, retired));
+
+    await expect(copyCycleTeams(admin, { cycleId: target })).resolves.toEqual({
+      teams: 1,
+      members: 0,
+    });
+
+    const copied = await getDb()
+      .select({ dutyId: team.dutyId })
+      .from(team)
+      .where(eq(team.cycleId, target));
+    expect(copied).toEqual([{ dutyId: pooja }]);
+  });
+
+  it("refuses when every team in the previous cycle belongs to a retired duty", async () => {
+    const admin = await makeUser("admin");
+    const retired = await dutyId("hall_cleaning");
+    const source = await makeCycle("2026-11-01", "2026-11-15");
+    const target = await makeCycle("2026-11-16", "2026-11-30");
+    await makeTeam(source, retired);
+    await getDb().update(lookup).set({ active: false }).where(eq(lookup.id, retired));
+
+    await expect(copyCycleTeams(admin, { cycleId: target })).rejects.toThrow(
+      /no teams to copy/i,
+    );
   });
 
   it("refuses when the target cycle already has teams", async () => {

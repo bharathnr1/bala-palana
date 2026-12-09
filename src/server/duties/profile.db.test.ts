@@ -101,8 +101,8 @@ describe("duty history and counts", () => {
     const pooja = await dutyId("pooja");
 
     for (const [startOn, endOn] of [
-      ["2026-11-01", "2026-11-15"],
-      ["2026-11-16", "2026-11-30"],
+      ["2020-11-01", "2020-11-15"],
+      ["2020-11-16", "2020-11-30"],
     ] as const) {
       const [cycleRow] = await getDb()
         .insert(cycle)
@@ -121,12 +121,47 @@ describe("duty history and counts", () => {
 
     const history = await childDutyHistory(coordinator, childId);
     expect(history).toHaveLength(2);
-    expect(history[0]?.cycleStartOn).toBe("2026-11-16");
+    expect(history[0]?.cycleStartOn).toBe("2020-11-16");
     expect(history[0]?.dutyLabel).toBe("Pooja");
     expect(history[0]?.teamLabel).toBe("Team A");
     expect(history[0]?.role).toBe("lead");
 
-    const counts = await childDutyCounts(coordinator, childId, "2026-27");
+    const counts = await childDutyCounts(coordinator, childId, "2020-21");
     expect(counts).toEqual([{ dutyId: pooja, dutyLabel: "Pooja", cyclesServed: 2 }]);
+  });
+
+  it("leaves future cycles and mid-cycle stints out of history and counts", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("FUTURE DUTY Child");
+    const pooja = await dutyId("pooja");
+
+    const [futureCycle] = await getDb()
+      .insert(cycle)
+      .values({ startOn: "2099-01-01", endOn: "2099-01-15" })
+      .returning({ id: cycle.id });
+    if (!futureCycle) throw new Error("insert failed");
+    const [futureTeam] = await getDb()
+      .insert(team)
+      .values({ cycleId: futureCycle.id, dutyId: pooja, label: "Future" })
+      .returning({ id: team.id });
+    if (!futureTeam) throw new Error("insert failed");
+    await getDb().insert(teamMember).values({ teamId: futureTeam.id, childId });
+
+    const [currentCycle] = await getDb()
+      .insert(cycle)
+      .values({ startOn: addDaysISO(todayISO(), -5), endOn: addDaysISO(todayISO(), 5) })
+      .returning({ id: cycle.id });
+    if (!currentCycle) throw new Error("insert failed");
+    const [currentTeam] = await getDb()
+      .insert(team)
+      .values({ cycleId: currentCycle.id, dutyId: pooja, label: "Current" })
+      .returning({ id: team.id });
+    if (!currentTeam) throw new Error("insert failed");
+    await getDb()
+      .insert(teamMember)
+      .values({ teamId: currentTeam.id, childId, fromOn: addDaysISO(todayISO(), 2) });
+
+    expect(await childDutyHistory(coordinator, childId)).toEqual([]);
+    expect(await childDutyCounts(coordinator, childId)).toEqual([]);
   });
 });
