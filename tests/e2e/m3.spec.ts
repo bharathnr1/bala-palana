@@ -31,6 +31,31 @@ function nextDay(iso: string): string {
   return date.toISOString().slice(0, 10);
 }
 
+test("a teacher sees the board without any write controls", async ({ page }) => {
+  await signIn(page, "Demo Teacher");
+  await page.goto("/duties");
+
+  await expect(page.getByRole("heading", { name: "Duties" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "＋ Team" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit dates" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy last cycle" })).toHaveCount(0);
+});
+
+test("the cycle switcher closes an open editor instead of carrying stale dates", async ({
+  page,
+}) => {
+  await signIn(page, "Demo Coordinator");
+  await page.goto("/duties");
+
+  await page.getByRole("button", { name: "Edit dates" }).click();
+  await expect(page.locator('input[name="startOn"]')).toBeVisible();
+
+  await page.getByRole("link", { name: "Next cycle" }).click();
+  await expect(page).toHaveURL(/cycle=/);
+
+  await expect(page.locator('input[name="startOn"]')).toHaveCount(0);
+});
+
 test("a coordinator swaps a child mid-cycle and the lookup follows the dates", async ({
   page,
 }) => {

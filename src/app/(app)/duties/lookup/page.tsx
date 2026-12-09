@@ -1,6 +1,7 @@
 import { ArrowLeft, Star } from "lucide-react";
 import type { Metadata } from "next";
 import { AppLink as Link } from "@/components/app-link";
+import { z } from "zod";
 
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
@@ -12,7 +13,7 @@ import { dutyChoices, onDutyRoster } from "@/server/duties/queries";
 
 export const metadata: Metadata = { title: strings.duties.lookup };
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isoDate = z.iso.date();
 const SELECT = "h-11 w-full rounded-lg border border-input bg-background px-3";
 
 function first(value: string | string[] | undefined): string | undefined {
@@ -37,7 +38,9 @@ export default async function DutyLookupPage({
   const duty = duties.find((row) => row.id === requestedDuty) ?? duties[0];
 
   const requestedDate = first(params.date);
-  const date = requestedDate && ISO_DATE.test(requestedDate) ? requestedDate : todayISO();
+  const parsedDate = requestedDate ? isoDate.safeParse(requestedDate) : null;
+  // A hand-edited URL must not reach Postgres as an impossible date.
+  const date = parsedDate?.success ? parsedDate.data : todayISO();
 
   const roster = duty ? await onDutyRoster(user, duty.id, date) : [];
 

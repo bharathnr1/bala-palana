@@ -44,21 +44,29 @@ type Panel = "dates" | "split" | null;
  * per duty below, teams holding member chips. A teacher gets the same board
  * with every control hidden; the server refuses the writes regardless.
  */
-export function DutiesScreen({
-  cycles,
-  selected,
-  board,
-  duties,
-  pickerChildren,
-  canWrite,
-}: {
+type DutiesScreenProps = {
   cycles: BoardCycle[];
   selected: BoardCycle | null;
   board: BoardTeam[];
   duties: DutyChoice[];
   pickerChildren: PickerChild[];
   canWrite: boolean;
-}) {
+};
+
+export function DutiesScreen(props: DutiesScreenProps) {
+  // The switcher keeps the route mounted; a new key per cycle resets the
+  // board's local state so an open editor cannot carry the old cycle's dates.
+  return <DutiesBoard key={props.selected?.id ?? "no-cycle"} {...props} />;
+}
+
+function DutiesBoard({
+  cycles,
+  selected,
+  board,
+  duties,
+  pickerChildren,
+  canWrite,
+}: DutiesScreenProps) {
   const { run, busy, pendingKey, error, success } = useActionRun();
   const [panel, setPanel] = useState<Panel>(null);
   const [menu, setMenu] = useState<BoardMember | null>(null);
@@ -569,7 +577,11 @@ function MemberSheet({
                 disabled={pending}
                 onClick={() => onMove(team.id)}
               >
-                {pendingKey === "move" ? strings.duties.updating : team.label}
+                {pendingKey === "move"
+                  ? strings.duties.updating
+                  : team.dutyLabel
+                    ? `${team.dutyLabel} · ${team.label}`
+                    : team.label}
               </Button>
             ))}
           </div>

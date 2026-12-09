@@ -13,7 +13,7 @@ import { mutate, type Tx } from "@/server/db/mutate";
 import { child, cycle, team, teamMember } from "@/server/db/schema";
 
 const uuid = z.uuid();
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, strings.children.errors.date);
+const isoDate = z.iso.date(strings.children.errors.date);
 
 /** The values the board offers: pause and skip are two of them (D8). */
 const CYCLE_STATUSES = ["planned", "active", "paused", "skipped", "done"] as const;
@@ -276,7 +276,7 @@ export async function setMemberRole(user: SessionUser, input: SetMemberRoleInput
 
 const optionalIsoDate = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, strings.children.errors.date).optional(),
+  z.iso.date(strings.children.errors.date).optional(),
 );
 
 export const setMemberDatesSchema = z.object({
@@ -324,6 +324,9 @@ export async function moveTeamMember(user: SessionUser, input: MoveTeamMemberInp
 
   await mutate(user, async (tx) => {
     const member = await loadMember(tx, input.id);
+    // A drop onto the member's own team is a no-op, not a conflict.
+    if (member.teamId === input.toTeamId) return;
+
     const from = await cycleOfTeam(tx, member.teamId);
     const to = await cycleOfTeam(tx, input.toTeamId);
     if (from.id !== to.id) {
