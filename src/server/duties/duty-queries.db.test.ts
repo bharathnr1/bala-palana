@@ -130,6 +130,25 @@ describe("onDutyRoster", () => {
     expect(roster[0]?.childName).toBe("LEAD Child");
     expect(roster[0]?.childId).toBe(lead);
   });
+
+  it("lists a child once when they hold two teams for the same duty", async () => {
+    const pooja = await dutyId("pooja");
+    const cycleId = await makeCycle("2026-11-01", "2026-11-15");
+    const firstTeam = await makeTeam(cycleId, pooja);
+    const secondTeam = await makeTeam(cycleId, pooja);
+    const childId = await makeChild("TWO TEAMS Child");
+    await getDb().insert(teamMember).values([
+      { teamId: firstTeam, childId, role: "member" },
+      { teamId: secondTeam, childId, role: "lead" },
+    ]);
+
+    const teacher = await makeUser("teacher");
+    const roster = await onDutyRoster(teacher, pooja, "2026-11-03");
+
+    expect(roster).toEqual([
+      { childId, childName: "TWO TEAMS Child", gradeLabel: null, role: "lead" },
+    ]);
+  });
 });
 
 describe("v_duty_counts", () => {

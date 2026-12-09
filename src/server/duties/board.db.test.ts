@@ -147,6 +147,24 @@ describe("board membership", () => {
     );
   });
 
+  it("treats a drop onto the member's own team as a no-op", async () => {
+    const admin = await makeUser("admin");
+    const duty = await dutyId();
+    const cycleId = await makeCycle("2026-11-01", "2026-11-15");
+    const teamId = await makeTeam(cycleId, duty);
+    const student = await makeChild("SAME TEAM Child");
+    const [row] = await getDb()
+      .insert(teamMember)
+      .values({ teamId, childId: student })
+      .returning({ id: teamMember.id });
+    if (!row) throw new Error("insert failed");
+
+    await expect(moveTeamMember(admin, { id: row.id, toTeamId: teamId })).resolves.toBeUndefined();
+
+    const members = await getDb().select().from(teamMember).where(eq(teamMember.id, row.id));
+    expect(members).toHaveLength(1);
+  });
+
   it("refuses a membership date outside the cycle", async () => {
     const admin = await makeUser("admin");
     const duty = await dutyId();

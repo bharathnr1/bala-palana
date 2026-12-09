@@ -11,7 +11,8 @@ import { cycle } from "@/server/db/schema";
 /**
  * Fills the duty calendar for `[fromISO, toISO]` (M3-01). Idempotent: a period
  * is skipped when any existing cycle overlaps it, so an admin's edited, split
- * or merged cycle is never recreated and the overlap constraint is never hit.
+ * or merged cycle is never recreated. Two coordinators opening the board at
+ * once both insert; the overlap constraint makes the second one a no-op.
  *
  * The duty board calls this on load, which is why the app needs no scheduled
  * job; a teacher's read-only visit does not trigger it.
@@ -37,7 +38,11 @@ export async function ensureCycles(
     );
     if (missing.length === 0) return 0;
 
-    await tx.insert(cycle).values(missing);
-    return missing.length;
+    const inserted = await tx
+      .insert(cycle)
+      .values(missing)
+      .onConflictDoNothing()
+      .returning({ id: cycle.id });
+    return inserted.length;
   });
 }

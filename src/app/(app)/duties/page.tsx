@@ -67,7 +67,7 @@ export default async function DutiesPage({
 
   return (
     <DutiesScreen
-      cycles={cycles}
+      cycles={currentCycles}
       selected={selected ?? null}
       board={board}
       duties={duties}

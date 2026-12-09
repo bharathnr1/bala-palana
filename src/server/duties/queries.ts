@@ -164,12 +164,21 @@ export async function onDutyRoster(
     order by r.role, c.full_name
   `);
 
-  return rows.map((row) => ({
-    childId: row.child_id,
-    childName: row.child_name,
-    gradeLabel: row.grade_label,
-    role: row.role === "lead" ? "lead" : "member",
-  }));
+  // A child can hold two teams for the same duty (D9); the lookup answers
+  // "who", so they appear once. Leads sort first, so a lead role wins.
+  const seen = new Set<string>();
+  const roster: OnDutyMember[] = [];
+  for (const row of rows) {
+    if (seen.has(row.child_id)) continue;
+    seen.add(row.child_id);
+    roster.push({
+      childId: row.child_id,
+      childName: row.child_name,
+      gradeLabel: row.grade_label,
+      role: row.role === "lead" ? "lead" : "member",
+    });
+  }
+  return roster;
 }
 
 /** The cycle id to show when the URL names none: the one containing today. */
