@@ -6,7 +6,7 @@ import { getDb } from "@/server/db/client";
 import { appUser, child, cycle, lookup, team, teamMember } from "@/server/db/schema";
 import { resetDatabase } from "../../../tests/db/helpers";
 
-import { onDutyRoster } from "./queries";
+import { dutyChoices, onDutyRoster } from "./queries";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -148,6 +148,22 @@ describe("onDutyRoster", () => {
     expect(roster).toEqual([
       { childId, childName: "TWO TEAMS Child", gradeLabel: null, role: "lead" },
     ]);
+  });
+});
+
+describe("dutyChoices", () => {
+  it("offers a retired duty to the lookup but not to the board", async () => {
+    const teacher = await makeUser("teacher");
+    const cleaning = await dutyId("hall_cleaning");
+    await getDb()
+      .update(lookup)
+      .set({ active: false })
+      .where(sql`${lookup.id} = ${cleaning}`);
+
+    expect((await dutyChoices(teacher)).map((row) => row.label)).toEqual(["Pooja"]);
+    expect(
+      (await dutyChoices(teacher, { includeInactive: true })).map((row) => row.label),
+    ).toEqual(["Pooja", "Hall cleaning"]);
   });
 });
 

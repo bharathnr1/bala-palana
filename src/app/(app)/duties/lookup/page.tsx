@@ -33,7 +33,8 @@ export default async function DutyLookupPage({
   const user = await requireScreen("duty.read");
   const params = await searchParams;
 
-  const duties = await dutyChoices(user);
+  // A retired duty still has history, so the lookup offers it; active first.
+  const duties = await dutyChoices(user, { includeInactive: true });
   const requestedDuty = first(params.duty);
   const duty = duties.find((row) => row.id === requestedDuty) ?? duties[0];
 

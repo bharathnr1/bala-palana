@@ -69,7 +69,9 @@ export type SplitCycleInput = z.infer<typeof splitCycleSchema>;
 
 /**
  * Split a cycle at `on`, which becomes the first day of the second cycle.
- * Teams stay with the first half; the coordinator moves them if needed.
+ * Teams stay with the first half; the coordinator moves them if needed. Both
+ * halves keep the cycle's status and note, so splitting a paused or skipped
+ * cycle cannot silently put the second half back on duty.
  */
 export async function splitCycleAt(user: SessionUser, input: SplitCycleInput): Promise<void> {
   assertCan(user, "duty.write");
@@ -84,7 +86,9 @@ export async function splitCycleAt(user: SessionUser, input: SplitCycleInput): P
       .update(cycle)
       .set({ endOn: addDaysISO(input.on, -1), updatedAt: new Date() })
       .where(eq(cycle.id, row.id));
-    await tx.insert(cycle).values({ startOn: input.on, endOn: row.endOn });
+    await tx
+      .insert(cycle)
+      .values({ startOn: input.on, endOn: row.endOn, status: row.status, note: row.note });
   });
 }
 

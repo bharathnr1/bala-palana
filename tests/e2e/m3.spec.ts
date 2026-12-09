@@ -75,20 +75,22 @@ test("a coordinator swaps a child mid-cycle and the lookup follows the dates", a
   const swapOn = nextDay(startOn);
   await page.getByRole("button", { name: "Edit dates" }).click();
 
-  // A fresh team under the first duty — the one the lookup defaults to — with
-  // both children in it. The new team sorts last within that duty's section.
-  const firstDuty = page.locator("section[aria-labelledby^='duty-']").first();
-  const teamCards = firstDuty.locator("section[aria-label]");
+  // Each browser project works under its own duty. The two projects share one
+  // database and run in parallel, so adding to the same duty would make the
+  // team count and the label locators race.
+  const dutyIndex = test.info().project.name === "pixel-7" ? 0 : 1;
+  const dutySection = page.locator("section[aria-labelledby^='duty-']").nth(dutyIndex);
+  const dutyLabel = (await dutySection.locator("h2").innerText()).trim();
+  const teamCards = dutySection.locator("section[aria-label]");
   const teamsBefore = await teamCards.count();
-  await firstDuty.getByRole("button", { name: "＋ Team" }).click();
+  await dutySection.getByRole("button", { name: "＋ Team" }).click();
   // Wait for the new card before reading its label; the click only starts the
-  // server action. Pin the team by label at once: the two browser projects
-  // share one database, so "the last card" can point at the other project's
-  // team later.
+  // server action. The label is unique within this duty, so scope the locator
+  // to the section rather than the whole board.
   await expect(teamCards).toHaveCount(teamsBefore + 1);
   const teamLabel = await teamCards.last().getAttribute("aria-label");
   if (!teamLabel) throw new Error("the new team has no label");
-  const team = page.locator(`section[aria-label="${teamLabel}"]`);
+  const team = dutySection.locator(`section[aria-label="${teamLabel}"]`);
   await expect(team).toBeVisible();
 
   for (const name of [outgoing, incoming]) {
@@ -113,8 +115,10 @@ test("a coordinator swaps a child mid-cycle and the lookup follows the dates", a
   await sheet.getByRole("button", { name: "Set dates" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // The lookup answers each side of the swap with the right child.
+  // The lookup answers each side of the swap with the right child. It defaults
+  // to the first duty, so select the one this project used.
   await page.goto("/duties/lookup");
+  await page.getByLabel("Duty").selectOption({ label: dutyLabel });
   await page.getByLabel("Day").fill(startOn);
   await page.getByRole("button", { name: "Show" }).click();
   await expect(page.getByRole("link", { name: new RegExp(outgoing) })).toBeVisible();

@@ -47,10 +47,10 @@ export default async function DutiesPage({
     const hasMissing = periods.some(
       (period) => !cycles.some((row) => periodsOverlap(period, row)),
     );
-    if (
-      hasMissing &&
-      (await ensureCycles(user, settings.cycleRule, window.startOn, window.endOn)) > 0
-    ) {
+    if (hasMissing) {
+      await ensureCycles(user, settings.cycleRule, window.startOn, window.endOn);
+      // Another coordinator may have filled the window between the read above
+      // and the transaction; re-list even when this call inserted nothing.
       currentCycles = await listCycles(user);
     }
   }
