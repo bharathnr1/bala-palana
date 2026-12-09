@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { boardSections } from "@/features/duties/board-sections";
 import { cycleLabel } from "@/lib/cycles";
 import { formatDate } from "@/lib/dates";
 import { strings } from "@/lib/strings";
@@ -86,11 +87,7 @@ function DutiesBoard({
   const previous = index > 0 ? cycles[index - 1] : undefined;
   const next = index >= 0 && index < cycles.length - 1 ? cycles[index + 1] : undefined;
 
-  const knownDuties = duties.map((duty) => ({
-    ...duty,
-    teams: board.filter((team) => team.dutyId === duty.id),
-  }));
-  const strayTeams = board.filter((team) => !duties.some((duty) => duty.id === team.dutyId));
+  const sections = boardSections(duties, board, strings.duties.unassigned);
 
   function moveToTeam(memberId: string, toTeamId: string): void {
     run("move", () => moveMember(form({ id: memberId, toTeamId })));
@@ -291,18 +288,13 @@ function DutiesBoard({
       ) : null}
 
       <div className="space-y-6">
-        {[
-          ...knownDuties,
-          ...(strayTeams.length > 0
-            ? [{ id: "unassigned", label: strings.duties.unassigned, teams: strayTeams }]
-            : []),
-        ].map((duty) => (
+        {sections.map((duty) => (
           <section key={duty.id} aria-labelledby={`duty-${duty.id}`} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h2 id={`duty-${duty.id}`} className="text-sm font-semibold">
                 {duty.label}
               </h2>
-              {canWrite ? (
+              {canWrite && duty.canAddTeam ? (
                 <Button
                   type="button"
                   variant="outline"

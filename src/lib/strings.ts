@@ -538,7 +538,7 @@ export const strings = {
       memberDatesOutside: "Both dates must fall inside the cycle.",
       moveAcrossCycles: "A child can only move within the same cycle.",
       alreadyInTeam: "That child is already in this team.",
-      cycleNotEmpty: "This cycle already has teams; clear it before copying.",
+      cycleNotEmpty: "Copying needs an empty cycle; this one already has teams.",
       noPreviousCycle: "There is no earlier cycle to copy from.",
     },
     copied: (teams: number, members: number) =>

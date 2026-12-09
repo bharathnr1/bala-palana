@@ -113,6 +113,22 @@ describe("editing cycles", () => {
     ]);
   });
 
+  it("keeps the status and note on both halves of a split cycle", async () => {
+    const admin = await makeUser("admin");
+    await ensureCycles(admin, "half_month", "2027-03-01", "2027-03-31");
+    const [first] = await cyclesInOrder();
+    if (!first) throw new Error("missing cycle");
+
+    await changeCycleStatus(admin, { id: first.id, status: "skipped" });
+    await getDb().update(cycle).set({ note: "Holi break" }).where(eq(cycle.id, first.id));
+
+    await splitCycleAt(admin, { id: first.id, on: "2027-03-08" });
+
+    const [firstHalf, secondHalf] = await cyclesInOrder();
+    expect(firstHalf).toMatchObject({ status: "skipped", note: "Holi break" });
+    expect(secondHalf).toMatchObject({ status: "skipped", note: "Holi break" });
+  });
+
   it("refuses a split on the cycle's first day", async () => {
     const admin = await makeUser("admin");
     await ensureCycles(admin, "half_month", "2027-03-01", "2027-03-31");

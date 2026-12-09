@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { assertCan } from "@/server/auth/permissions";
@@ -57,9 +57,25 @@ export async function listCycles(user: SessionUser): Promise<BoardCycle[]> {
     .orderBy(asc(cycle.startOn));
 }
 
-/** The duties the board shows as cards, in the order Settings lists them. */
-export async function dutyChoices(user: SessionUser): Promise<DutyChoice[]> {
+/**
+ * The duties a screen offers, in the order Settings lists them. The board
+ * passes no options and gets the active ones; the "who was on duty" lookup
+ * asks for retired duties too, so a historical answer never disappears just
+ * because Settings deactivated the duty. Active duties sort first.
+ */
+export async function dutyChoices(
+  user: SessionUser,
+  options?: { includeInactive?: boolean },
+): Promise<DutyChoice[]> {
   assertCan(user, "duty.read");
+
+  if (options?.includeInactive) {
+    return getDb()
+      .select({ id: lookup.id, label: lookup.label })
+      .from(lookup)
+      .where(eq(lookup.kind, "duty"))
+      .orderBy(desc(lookup.active), asc(lookup.sort), asc(lookup.label));
+  }
 
   const rows = lookupsOf(await activeLookups(), "duty");
   return rows.map(({ id, label }) => ({ id, label }));
