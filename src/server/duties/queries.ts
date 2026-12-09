@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { strings } from "@/lib/strings";
 import { assertCan } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
 import { currentAcademicYear } from "@/server/children/queries";
@@ -125,7 +126,7 @@ export async function dutyBoard(user: SessionUser, cycleId: string): Promise<Boa
         id: row.teamId,
         dutyId: row.dutyId,
         dutyLabel: row.dutyLabel ?? "",
-        label: row.label ?? "Team",
+        label: row.label ?? strings.duties.team,
         sort: row.sort,
         members: [],
       };

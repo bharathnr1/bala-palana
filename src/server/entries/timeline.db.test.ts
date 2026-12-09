@@ -216,7 +216,7 @@ describe("listChildTimeline", () => {
 
     const [cycleRow] = await getDb()
       .insert(cycle)
-      .values({ startOn: "2026-11-01", endOn: "2026-11-15", status: "active" })
+      .values({ startOn: "2020-11-01", endOn: "2020-11-15", status: "active" })
       .returning({ id: cycle.id });
     const [teamRow] = await getDb()
       .insert(team)

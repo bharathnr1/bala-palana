@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 
 import { todayISO } from "@/lib/dates";
 import { strings } from "@/lib/strings";
@@ -106,6 +106,7 @@ export async function childDutyHistory(
   childId: string,
 ): Promise<DutyHistoryRow[]> {
   assertCan(user, "duty.read");
+  const today = todayISO();
 
   const rows = await getDb()
     .select({
@@ -122,7 +123,15 @@ export async function childDutyHistory(
     .innerJoin(team, eq(team.id, teamMember.teamId))
     .innerJoin(cycle, eq(cycle.id, team.cycleId))
     .leftJoin(lookup, eq(lookup.id, team.dutyId))
-    .where(and(eq(teamMember.childId, childId), ne(cycle.status, "skipped")))
+    .where(
+      and(
+        eq(teamMember.childId, childId),
+        ne(cycle.status, "skipped"),
+        // A stint starts on its own from_on, not on the cycle's first day;
+        // future stints are plans, not history.
+        sql`coalesce(${teamMember.fromOn}, ${cycle.startOn}) <= ${today}`,
+      ),
+    )
     .orderBy(desc(cycle.startOn), asc(lookup.label))
     .limit(100);
 

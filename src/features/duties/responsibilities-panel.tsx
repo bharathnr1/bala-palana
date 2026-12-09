@@ -137,8 +137,8 @@ export function ResponsibilitiesPanel({
               >
                 <span className="min-w-0 flex-1 truncate">
                   {strings.children.duties.range(
-                    formatDate(row.cycleStartOn),
-                    formatDate(row.cycleEndOn),
+                    formatDate(row.fromOn ?? row.cycleStartOn),
+                    formatDate(row.toOn ?? row.cycleEndOn),
                   )}{" "}
                   · {row.dutyLabel} · {row.teamLabel}
                 </span>

@@ -10,7 +10,7 @@ import { AppError } from "@/server/auth/errors";
 import { assertCan } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
 import { mutate, type Tx } from "@/server/db/mutate";
-import { child, cycle, team, teamMember } from "@/server/db/schema";
+import { child, cycle, lookup, team, teamMember } from "@/server/db/schema";
 
 const uuid = z.uuid();
 const isoDate = z.iso.date(strings.children.errors.date);
@@ -22,6 +22,16 @@ async function loadCycle(tx: Tx, id: string) {
   const [row] = await tx.select().from(cycle).where(eq(cycle.id, id)).limit(1);
   if (!row) throw new AppError("NOT_FOUND", strings.duties.errors.notFound);
   return row;
+}
+
+/** A team may only be created under a duty that is still active. */
+async function assertActiveDuty(tx: Tx, dutyId: string): Promise<void> {
+  const [row] = await tx
+    .select({ id: lookup.id })
+    .from(lookup)
+    .where(and(eq(lookup.id, dutyId), eq(lookup.kind, "duty"), eq(lookup.active, true)))
+    .limit(1);
+  if (!row) throw new AppError("INVALID", strings.duties.errors.dutyUnavailable);
 }
 
 /**
@@ -189,6 +199,7 @@ export async function createTeam(user: SessionUser, input: CreateTeamInput): Pro
 
   return mutate(user, async (tx) => {
     await loadCycle(tx, input.cycleId);
+    await assertActiveDuty(tx, input.dutyId);
     const rows = await tx
       .select({ sort: team.sort })
       .from(team)
@@ -357,8 +368,10 @@ export type CopyCycleTeamsInput = z.infer<typeof copyCycleTeamsSchema>;
 /**
  * Copy the previous cycle's teams, members and leads into this one (M3-03).
  * Dates are dropped (null = the whole cycle, D9), and a child who is no longer
- * a student is skipped rather than left off silently. Refuses when the target
- * already has teams, so a second press cannot duplicate them.
+ * a student is skipped rather than left off silently. Teams whose duty was
+ * retired or never set are skipped too, so copying cannot grow a board section
+ * that can no longer take a team. Refuses when the target already has teams,
+ * so a second press cannot duplicate them.
  */
 export async function copyCycleTeams(
   user: SessionUser,
@@ -390,8 +403,22 @@ export async function copyCycleTeams(
       .orderBy(asc(team.sort));
     if (sourceTeams.length === 0) throw new AppError("NOT_FOUND", strings.duties.errors.noPreviousCycle);
 
+    // A retired or unset duty cannot take a new team (the board hides the
+    // add-team button for those sections), so copying must not recreate one.
+    const activeDuties = await tx
+      .select({ id: lookup.id })
+      .from(lookup)
+      .where(and(eq(lookup.kind, "duty"), eq(lookup.active, true)));
+    const activeDutyIds = new Set(activeDuties.map((row) => row.id));
+    const copyable = sourceTeams.filter(
+      (source) => source.dutyId !== null && activeDutyIds.has(source.dutyId),
+    );
+    if (copyable.length === 0) {
+      throw new AppError("NOT_FOUND", strings.duties.errors.noTeamsToCopy);
+    }
+
     let members = 0;
-    for (const source of sourceTeams) {
+    for (const source of copyable) {
       const [copied] = await tx
         .insert(team)
         .values({
@@ -421,6 +448,6 @@ export async function copyCycleTeams(
       members += inserted.length;
     }
 
-    return { teams: sourceTeams.length, members };
+    return { teams: copyable.length, members };
   });
 }

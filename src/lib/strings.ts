@@ -532,6 +532,7 @@ export const strings = {
       mergeNotAdjacent: "Only two cycles that touch can be merged.",
       notFound: "That cycle no longer exists.",
       teamNotFound: "That team no longer exists.",
+      dutyUnavailable: "That duty is no longer available.",
       memberNotFound: "That child is no longer in the team.",
       notStudent: "Only students take duties.",
       memberDatesOrder: "The end date must be on or after the start date.",
@@ -540,6 +541,7 @@ export const strings = {
       alreadyInTeam: "That child is already in this team.",
       cycleNotEmpty: "Copying needs an empty cycle; this one already has teams.",
       noPreviousCycle: "There is no earlier cycle to copy from.",
+      noTeamsToCopy: "The previous cycle has no teams to copy.",
     },
     copied: (teams: number, members: number) =>
       `Copied ${teams} ${teams === 1 ? "team" : "teams"} and ${members} ${
