@@ -168,7 +168,6 @@ export function ObserveForm({
         await removeEntry(formData);
       }
       setUndone(true);
-      setDismissed(true);
     });
   }
 

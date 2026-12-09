@@ -185,12 +185,20 @@ async function concernParent(
       childId: entry.childId,
       categoryKey: lookup.key,
       visibility: entry.visibility,
+      parentId: entry.parentId,
     })
     .from(entry)
     .innerJoin(lookup, eq(entry.categoryId, lookup.id))
     .where(and(eq(entry.id, parentId), isNull(entry.deletedAt)))
     .limit(1);
-  if (!parent || parent.childId !== childId || parent.categoryKey !== "concern") {
+  // A follow-up note inherits the concern category but is not itself a
+  // concern; only a top-level concern can carry a corrective action.
+  if (
+    !parent ||
+    parent.childId !== childId ||
+    parent.categoryKey !== "concern" ||
+    parent.parentId !== null
+  ) {
     throw new AppError("INVALID", strings.entries.errors.followUpParent);
   }
   if (parent.visibility === "restricted" && !can(user, "restricted.read")) {
@@ -296,9 +304,13 @@ export async function updateEntry(
           patch.closedAt = null;
           patch.closedBy = null;
         }
-      } else if (row.status === "open" && !categoryFlags(row.meta).opensFollowUp) {
-        // Clearing the date removes the pending follow-up. A concern stays
-        // open because its category opens one regardless of the date.
+      } else if (
+        row.status === "open" &&
+        !(row.parentId === null && categoryFlags(row.meta).opensFollowUp)
+      ) {
+        // Clearing the date removes the pending follow-up. A top-level concern
+        // stays open because its category opens one regardless of the date;
+        // a follow-up note under it is not itself a concern.
         patch.status = null;
         patch.closedAt = null;
         patch.closedBy = null;
@@ -336,6 +348,7 @@ type EditableEntry = {
   categoryKey: string;
   meta: Record<string, unknown>;
   status: "open" | "closed" | null;
+  parentId: string | null;
 };
 
 async function editableEntry(tx: Tx, id: string, user: SessionUser): Promise<EditableEntry> {
@@ -349,6 +362,7 @@ async function editableEntry(tx: Tx, id: string, user: SessionUser): Promise<Edi
       meta: lookup.meta,
       status: entry.status,
       visibility: entry.visibility,
+      parentId: entry.parentId,
     })
     .from(entry)
     .innerJoin(lookup, eq(entry.categoryId, lookup.id))
@@ -410,6 +424,9 @@ export async function setEntryStatus(
     if (!row) throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
     if (row.visibility === "restricted" && !can(user, "restricted.read")) {
       throw new AppError("NOT_FOUND", strings.entries.errors.notFound);
+    }
+    if (row.status === null) {
+      throw new AppError("INVALID", strings.entries.errors.notAFollowUp);
     }
     if (row.status === input.status) {
       throw new AppError(

@@ -102,7 +102,8 @@ export function EntrySheet({
   }
 
   const isOpen = thread.entry.status === "open";
-  const canAddCorrective = canCreate && thread.entry.categoryKey === "concern";
+  const canAddCorrective =
+    canCreate && thread.entry.categoryKey === "concern" && thread.entry.parentId === null;
   const followUpTarget = thread.entry.parentId ?? thread.entry.id;
 
   return (
