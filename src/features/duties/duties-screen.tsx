@@ -24,6 +24,7 @@ import {
   mergeCycles,
   moveMember,
   removeMember,
+  removeTeamAction,
   setCycleStatus,
   setMemberDatesAction,
   setMemberRoleAction,
@@ -74,10 +75,16 @@ function DutiesBoard({
   const [addingTo, setAddingTo] = useState<BoardTeam | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
+  const lookupAction = (
+    <Button asChild variant="outline" className="h-11">
+      <Link href="/duties/lookup">{strings.duties.lookup}</Link>
+    </Button>
+  );
+
   if (!selected) {
     return (
       <>
-        <PageHeader title={strings.nav.duties} />
+        <PageHeader title={strings.nav.duties} actions={lookupAction} />
         <EmptyState title={strings.duties.noCycles} />
       </>
     );
@@ -105,7 +112,7 @@ function DutiesBoard({
 
   return (
     <>
-      <PageHeader title={strings.nav.duties} />
+      <PageHeader title={strings.nav.duties} actions={lookupAction} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button asChild variant="outline" className="size-11">
@@ -342,17 +349,36 @@ function DutiesBoard({
                       setDragId(null);
                     }}
                   >
-                    <header className="flex items-center justify-between gap-2">
+                    <header className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-medium">{team.label}</h3>
                       {canWrite ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="h-11"
-                          onClick={() => setAddingTo(team)}
-                        >
-                          {strings.duties.addChildren}
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="h-11"
+                            onClick={() => setAddingTo(team)}
+                          >
+                            {strings.duties.addChildren}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="text-destructive h-11"
+                            loading={pendingKey === `removeTeam:${team.id}`}
+                            disabled={busy}
+                            onClick={() => {
+                              if (!window.confirm(strings.duties.confirmRemoveTeam)) return;
+                              run(`removeTeam:${team.id}`, () =>
+                                removeTeamAction(form({ id: team.id })),
+                              );
+                            }}
+                          >
+                            {pendingKey === `removeTeam:${team.id}`
+                              ? strings.duties.removing
+                              : strings.duties.removeTeam}
+                          </Button>
+                        </div>
                       ) : null}
                     </header>
 
