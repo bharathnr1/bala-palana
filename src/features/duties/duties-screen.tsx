@@ -203,7 +203,11 @@ function DutiesBoard({
               disabled={busy}
               onClick={() => {
                 if (!window.confirm(strings.duties.confirmMerge)) return;
-                run("merge", () => mergeCycles(form({ id: selected.id, withId: next.id })));
+                run("merge", () => mergeCycles(form({ id: selected.id, withId: next.id })), {
+                  // The merged cycle's dates changed under the open editor;
+                  // close it rather than let a stale range overwrite them.
+                  onSuccess: () => setPanel(null),
+                });
               }}
             >
               {pendingKey === "merge" ? strings.duties.merging : strings.duties.mergeNext}
@@ -355,16 +359,9 @@ function DutiesBoard({
                       <p className="text-muted-foreground text-sm">{strings.duties.emptyTeam}</p>
                     ) : (
                       <ul className="space-y-1">
-                        {team.members.map((member) => (
-                          <li key={member.memberId}>
-                            <button
-                              type="button"
-                              draggable={canWrite}
-                              onDragStart={() => setDragId(member.memberId)}
-                              onDragEnd={() => setDragId(null)}
-                              onClick={() => (canWrite ? setMenu(member) : undefined)}
-                              className="hover:bg-muted flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm"
-                            >
+                        {team.members.map((member) => {
+                          const body = (
+                            <>
                               <ChildAvatar name={member.childName} className="size-6 text-[10px]" />
                               <span className="min-w-0 flex-1 truncate">{member.childName}</span>
                               {member.role === "lead" ? (
@@ -379,9 +376,32 @@ function DutiesBoard({
                                   {member.toOn ? formatDate(member.toOn) : "…"}
                                 </span>
                               ) : null}
-                            </button>
-                          </li>
-                        ))}
+                            </>
+                          );
+
+                          return (
+                            <li key={member.memberId}>
+                              {canWrite ? (
+                                <button
+                                  type="button"
+                                  draggable
+                                  onDragStart={() => setDragId(member.memberId)}
+                                  onDragEnd={() => setDragId(null)}
+                                  onClick={() => setMenu(member)}
+                                  className="hover:bg-muted flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm"
+                                >
+                                  {body}
+                                </button>
+                              ) : (
+                                // Read-only: a teacher gets the same roster without a
+                                // control that looks tappable but does nothing.
+                                <div className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm">
+                                  {body}
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     )}
                   </section>

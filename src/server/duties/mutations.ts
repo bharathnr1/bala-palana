@@ -417,7 +417,32 @@ export async function copyCycleTeams(
       throw new AppError("NOT_FOUND", strings.duties.errors.noTeamsToCopy);
     }
 
-    let members = 0;
+    // One roster query for every copied team, not one per team.
+    const roster = await tx
+      .select({
+        teamId: teamMember.teamId,
+        childId: teamMember.childId,
+        role: teamMember.role,
+      })
+      .from(teamMember)
+      .innerJoin(child, eq(child.id, teamMember.childId))
+      .where(
+        and(
+          inArray(
+            teamMember.teamId,
+            copyable.map((source) => source.id),
+          ),
+          eq(child.stage, "student"),
+        ),
+      );
+    const rosterByTeam = new Map<string, { childId: string; role: "lead" | "member" }[]>();
+    for (const row of roster) {
+      const list = rosterByTeam.get(row.teamId) ?? [];
+      list.push({ childId: row.childId, role: row.role });
+      rosterByTeam.set(row.teamId, list);
+    }
+
+    const memberValues: { teamId: string; childId: string; role: "lead" | "member" }[] = [];
     for (const source of copyable) {
       const [copied] = await tx
         .insert(team)
@@ -430,24 +455,20 @@ export async function copyCycleTeams(
         .returning({ id: team.id });
       if (!copied) continue;
 
-      const roster = await tx
-        .select({
-          childId: teamMember.childId,
-          role: teamMember.role,
-        })
-        .from(teamMember)
-        .innerJoin(child, eq(child.id, teamMember.childId))
-        .where(and(eq(teamMember.teamId, source.id), eq(child.stage, "student")));
-
-      if (roster.length === 0) continue;
-      const inserted = await tx
-        .insert(teamMember)
-        .values(roster.map((row) => ({ teamId: copied.id, childId: row.childId, role: row.role })))
-        .onConflictDoNothing()
-        .returning({ id: teamMember.id });
-      members += inserted.length;
+      for (const row of rosterByTeam.get(source.id) ?? []) {
+        memberValues.push({ teamId: copied.id, childId: row.childId, role: row.role });
+      }
     }
 
-    return { teams: copyable.length, members };
+    const inserted =
+      memberValues.length === 0
+        ? []
+        : await tx
+            .insert(teamMember)
+            .values(memberValues)
+            .onConflictDoNothing()
+            .returning({ id: teamMember.id });
+
+    return { teams: copyable.length, members: inserted.length };
   });
 }

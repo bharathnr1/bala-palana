@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/server/auth/session";
@@ -136,6 +136,47 @@ describe("copyCycleTeams", () => {
     expect(roster.map((row) => row.childId).sort()).toEqual([lead, member].sort());
     expect(roster.find((row) => row.childId === lead)?.role).toBe("lead");
     expect(roster.some((row) => row.childId === alumna)).toBe(false);
+  });
+
+  it("copies several teams and their rosters in one pass", async () => {
+    const admin = await makeUser("admin");
+    const pooja = await dutyId();
+    const cleaning = await dutyId("hall_cleaning");
+    const source = await makeCycle("2026-11-01", "2026-11-15");
+    const target = await makeCycle("2026-11-16", "2026-11-30");
+    const firstTeam = await makeTeam(source, pooja);
+    const secondTeam = await makeTeam(source, cleaning);
+    const lead = await makeChild("LEAD Child");
+    const member = await makeChild("MEMBER Child");
+    const other = await makeChild("OTHER Child");
+    await getDb().insert(teamMember).values([
+      { teamId: firstTeam, childId: lead, role: "lead" },
+      { teamId: firstTeam, childId: member },
+      { teamId: secondTeam, childId: other },
+    ]);
+
+    await expect(copyCycleTeams(admin, { cycleId: target })).resolves.toEqual({
+      teams: 2,
+      members: 3,
+    });
+
+    const copied = await getDb()
+      .select({ id: team.id, dutyId: team.dutyId })
+      .from(team)
+      .where(eq(team.cycleId, target));
+    expect(copied.map((row) => row.dutyId).sort()).toEqual([pooja, cleaning].sort());
+
+    const roster = await getDb()
+      .select({ childId: teamMember.childId, role: teamMember.role })
+      .from(teamMember)
+      .where(
+        inArray(
+          teamMember.teamId,
+          copied.map((row) => row.id),
+        ),
+      );
+    expect(roster.map((row) => row.childId).sort()).toEqual([lead, member, other].sort());
+    expect(roster.find((row) => row.childId === lead)?.role).toBe("lead");
   });
 
   it("skips teams whose duty was retired", async () => {
