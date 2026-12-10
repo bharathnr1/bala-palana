@@ -155,6 +155,13 @@
       "when": 1796810247418,
       "tag": "0021_m3_duty_review",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796915197914,
+      "tag": "0022_duty_counts_stint_year",
+      "breakpoints": true
     }
   ]
 }

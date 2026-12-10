@@ -4,11 +4,17 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ensureWindow } from "@/lib/cycles";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
-import { appUser, cycle, team } from "@/server/db/schema";
+import { appUser, child, cycle, team, teamMember } from "@/server/db/schema";
 import { resetDatabase } from "../../../tests/db/helpers";
 
 import { ensureCycles } from "./cycles";
-import { changeCycleStatus, mergeCyclePair, saveCycleDates, splitCycleAt } from "./mutations";
+import {
+  changeCycleStatus,
+  mergeCyclePair,
+  saveCycleDates,
+  setMemberDates,
+  splitCycleAt,
+} from "./mutations";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -127,6 +133,64 @@ describe("editing cycles", () => {
     const [firstHalf, secondHalf] = await cyclesInOrder();
     expect(firstHalf).toMatchObject({ status: "skipped", note: "Holi break" });
     expect(secondHalf).toMatchObject({ status: "skipped", note: "Holi break" });
+  });
+
+  it("refuses to shrink a cycle around a member's dates", async () => {
+    const admin = await makeUser("admin");
+    await ensureCycles(admin, "half_month", "2027-03-01", "2027-03-31");
+    const [first] = await cyclesInOrder();
+    if (!first) throw new Error("missing cycle");
+    const [teamRow] = await getDb()
+      .insert(team)
+      .values({ cycleId: first.id, label: "Team A" })
+      .returning({ id: team.id });
+    const [childRow] = await getDb()
+      .insert(child)
+      .values({ fullName: "SHRINK Child", stage: "student" })
+      .returning({ id: child.id });
+    if (!teamRow || !childRow) throw new Error("insert failed");
+    const [member] = await getDb()
+      .insert(teamMember)
+      .values({ teamId: teamRow.id, childId: childRow.id, toOn: "2027-03-12" })
+      .returning({ id: teamMember.id });
+    if (!member) throw new Error("insert failed");
+
+    await expect(
+      saveCycleDates(admin, { id: first.id, startOn: "2027-03-01", endOn: "2027-03-10" }),
+    ).rejects.toThrow(/outside/i);
+
+    await setMemberDates(admin, { id: member.id, toOn: "2027-03-10" });
+    await expect(
+      saveCycleDates(admin, { id: first.id, startOn: "2027-03-01", endOn: "2027-03-10" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a split that would strand a member in the second half", async () => {
+    const admin = await makeUser("admin");
+    await ensureCycles(admin, "half_month", "2027-03-01", "2027-03-31");
+    const [first] = await cyclesInOrder();
+    if (!first) throw new Error("missing cycle");
+    const [teamRow] = await getDb()
+      .insert(team)
+      .values({ cycleId: first.id, label: "Team A" })
+      .returning({ id: team.id });
+    const [childRow] = await getDb()
+      .insert(child)
+      .values({ fullName: "SPLIT DATES Child", stage: "student" })
+      .returning({ id: child.id });
+    if (!teamRow || !childRow) throw new Error("insert failed");
+    const [member] = await getDb()
+      .insert(teamMember)
+      .values({ teamId: teamRow.id, childId: childRow.id, fromOn: "2027-03-08" })
+      .returning({ id: teamMember.id });
+    if (!member) throw new Error("insert failed");
+
+    await expect(splitCycleAt(admin, { id: first.id, on: "2027-03-08" })).rejects.toThrow(
+      /outside/i,
+    );
+
+    await setMemberDates(admin, { id: member.id });
+    await expect(splitCycleAt(admin, { id: first.id, on: "2027-03-08" })).resolves.toBeUndefined();
   });
 
   it("refuses a split on the cycle's first day", async () => {

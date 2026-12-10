@@ -215,6 +215,29 @@ describe("v_duty_counts", () => {
     expect(Number(row?.cycles_served)).toBe(2);
   });
 
+  it("attributes a stint to the academic year it actually started in", async () => {
+    const pooja = await dutyId("pooja");
+    const cycleId = await makeCycle("2025-05-25", "2025-06-10");
+    const teamId = await makeTeam(cycleId, pooja);
+    const early = await makeChild("EARLY YEAR Child");
+    const late = await makeChild("LATE YEAR Child");
+    await getDb().insert(teamMember).values([
+      { teamId, childId: early },
+      { teamId, childId: late, fromOn: "2025-06-05" },
+    ]);
+
+    const yearOf = async (childId: string) => {
+      const [row] = await getDb().execute<{ academic_year: string }>(
+        sql`select academic_year from v_duty_counts where child_id = ${childId} and duty_id = ${pooja}`,
+      );
+      return row?.academic_year;
+    };
+
+    // The cycle starts in May (2024-25); a stint starting 5 June is in 2025-26.
+    expect(await yearOf(early)).toBe("2024-25");
+    expect(await yearOf(late)).toBe("2025-26");
+  });
+
   it("leaves skipped cycles out of the count", async () => {
     const pooja = await dutyId("pooja");
     const childId = await makeChild("SKIP Child");

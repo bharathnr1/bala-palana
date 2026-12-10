@@ -11,7 +11,10 @@ import {
   copyCycleTeams,
   createTeam,
   moveTeamMember,
+  removeTeam,
+  removeTeamMember,
   setMemberDates,
+  setMemberRole,
 } from "./mutations";
 
 beforeEach(async () => {
@@ -236,6 +239,60 @@ describe("copyCycleTeams", () => {
 });
 
 describe("board membership", () => {
+  it("removes a team and its members so the cycle can be copied again", async () => {
+    const admin = await makeUser("admin");
+    const duty = await dutyId();
+    const source = await makeCycle("2026-11-01", "2026-11-15");
+    const target = await makeCycle("2026-11-16", "2026-11-30");
+    const sourceTeam = await makeTeam(source, duty);
+    const student = await makeChild("REMOVE TEAM Child");
+    await getDb().insert(teamMember).values({ teamId: sourceTeam, childId: student });
+    const targetTeam = await makeTeam(target, duty);
+    await getDb().insert(teamMember).values({ teamId: targetTeam, childId: student });
+
+    await removeTeam(admin, { id: targetTeam });
+
+    expect(await getDb().select().from(team).where(eq(team.id, targetTeam))).toHaveLength(0);
+    expect(
+      await getDb().select().from(teamMember).where(eq(teamMember.teamId, targetTeam)),
+    ).toHaveLength(0);
+    await expect(copyCycleTeams(admin, { cycleId: target })).resolves.toEqual({
+      teams: 1,
+      members: 1,
+    });
+  });
+
+  it("refuses team removal for a role without duty.write", async () => {
+    const teacher = await makeUser("teacher");
+    const duty = await dutyId();
+    const cycleId = await makeCycle("2026-11-01", "2026-11-15");
+    const teamId = await makeTeam(cycleId, duty);
+
+    await expect(removeTeam(teacher, { id: teamId })).rejects.toThrow(/duty\.write/);
+  });
+
+  it("sets a lead and removes a member", async () => {
+    const admin = await makeUser("admin");
+    const duty = await dutyId();
+    const cycleId = await makeCycle("2026-11-01", "2026-11-15");
+    const teamId = await makeTeam(cycleId, duty);
+    const student = await makeChild("ROLE Child");
+    const [member] = await getDb()
+      .insert(teamMember)
+      .values({ teamId, childId: student })
+      .returning({ id: teamMember.id });
+    if (!member) throw new Error("insert failed");
+
+    await setMemberRole(admin, { id: member.id, role: "lead" });
+    const [lead] = await getDb().select().from(teamMember).where(eq(teamMember.id, member.id));
+    expect(lead?.role).toBe("lead");
+
+    await removeTeamMember(admin, { id: member.id });
+    expect(await getDb().select().from(teamMember).where(eq(teamMember.id, member.id))).toHaveLength(
+      0,
+    );
+  });
+
   it("adds children once and refuses a non-student", async () => {
     const admin = await makeUser("admin");
     const duty = await dutyId();

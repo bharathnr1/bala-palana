@@ -25,6 +25,7 @@ import {
   mergeCyclesSchema,
   moveTeamMember,
   moveTeamMemberSchema,
+  removeTeam,
   removeTeamMember,
   saveCycleDates,
   saveCycleDatesSchema,
@@ -34,6 +35,7 @@ import {
   setMemberRoleSchema,
   splitCycleAt,
   splitCycleSchema,
+  teamIdSchema,
 } from "./mutations";
 
 export const updateCycleDates = action(saveCycleDatesSchema, async (input, user) => {
@@ -68,6 +70,11 @@ export const addTeamChildren = action(addTeamMembersSchema, async (input, user) 
   const added = await addTeamMembers(user, input);
   revalidatePath("/duties");
   return { added };
+});
+
+export const removeTeamAction = action(teamIdSchema, async (input, user) => {
+  await removeTeam(user, input);
+  revalidatePath("/duties");
 });
 
 export const removeMember = action(memberIdSchema, async (input, user) => {

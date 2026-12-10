@@ -162,8 +162,10 @@ test("a coordinator swaps a child mid-cycle and the lookup follows the dates", a
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // The lookup answers each side of the swap with the right child. It defaults
-  // to the first duty, so select the one this project used.
-  await page.goto("/duties/lookup");
+  // to the first duty, so select the one this project used. The board links to
+  // it, so the test follows the same path a coordinator takes.
+  await page.getByRole("link", { name: "Who was on duty" }).click();
+  await expect(page).toHaveURL(/\/duties\/lookup$/);
   await page.getByLabel("Duty").selectOption({ label: dutyLabel });
   await page.getByLabel("Day").fill(startOn);
   await page.getByRole("button", { name: "Show" }).click();
@@ -174,4 +176,12 @@ test("a coordinator swaps a child mid-cycle and the lookup follows the dates", a
   await page.getByRole("button", { name: "Show" }).click();
   await expect(page.getByRole("link", { name: new RegExp(incoming) })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(outgoing) })).toHaveCount(0);
+
+  // The team can be removed again, which is what unblocks copying a cycle
+  // after a mistaken "＋ Team".
+  await page.goto("/duties");
+  const created = dutySection.locator(`section[aria-label="${teamLabel}"]`);
+  page.once("dialog", (dialog) => dialog.accept());
+  await created.getByRole("button", { name: "Remove team" }).click();
+  await expect(created).toHaveCount(0);
 });

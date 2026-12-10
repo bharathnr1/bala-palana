@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, inArray, lt, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, lte, ne, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { canSplitAt, cycleDatesProblem, type CyclePeriod } from "@/lib/cycles";
@@ -54,6 +54,40 @@ async function assertFree(tx: Tx, period: CyclePeriod, exceptId?: string): Promi
   if (clash) throw new AppError("CONFLICT", strings.duties.errors.overlap);
 }
 
+/**
+ * The app keeps every member's from/to dates inside the team's cycle. Editing
+ * or splitting a cycle must not silently strand a date outside it; the
+ * coordinator adjusts the member first.
+ */
+async function assertMemberDatesInside(
+  tx: Tx,
+  cycleId: string,
+  period: CyclePeriod,
+): Promise<void> {
+  const [clash] = await tx
+    .select({ id: teamMember.id })
+    .from(teamMember)
+    .innerJoin(team, eq(team.id, teamMember.teamId))
+    .where(
+      and(
+        eq(team.cycleId, cycleId),
+        or(
+          and(
+            isNotNull(teamMember.fromOn),
+            or(lt(teamMember.fromOn, period.startOn), gt(teamMember.fromOn, period.endOn)),
+          ),
+          and(
+            isNotNull(teamMember.toOn),
+            or(lt(teamMember.toOn, period.startOn), gt(teamMember.toOn, period.endOn)),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+
+  if (clash) throw new AppError("INVALID", strings.duties.errors.memberDatesOutsideCycle);
+}
+
 export const saveCycleDatesSchema = z.object({ id: uuid, startOn: isoDate, endOn: isoDate });
 export type SaveCycleDatesInput = z.infer<typeof saveCycleDatesSchema>;
 
@@ -67,6 +101,7 @@ export async function saveCycleDates(user: SessionUser, input: SaveCycleDatesInp
   await mutate(user, async (tx) => {
     await loadCycle(tx, input.id);
     await assertFree(tx, input, input.id);
+    await assertMemberDatesInside(tx, input.id, input);
     await tx
       .update(cycle)
       .set({ startOn: input.startOn, endOn: input.endOn, updatedAt: new Date() })
@@ -92,9 +127,12 @@ export async function splitCycleAt(user: SessionUser, input: SplitCycleInput): P
       throw new AppError("INVALID", strings.duties.errors.splitOutside);
     }
 
+    const firstHalf = { startOn: row.startOn, endOn: addDaysISO(input.on, -1) };
+    await assertMemberDatesInside(tx, row.id, firstHalf);
+
     await tx
       .update(cycle)
-      .set({ endOn: addDaysISO(input.on, -1), updatedAt: new Date() })
+      .set({ endOn: firstHalf.endOn, updatedAt: new Date() })
       .where(eq(cycle.id, row.id));
     await tx
       .insert(cycle)
@@ -216,6 +254,24 @@ export async function createTeam(user: SessionUser, input: CreateTeamInput): Pro
       .returning({ id: team.id });
     if (!row) throw new AppError("INVALID", strings.errors.unexpected);
     return { id: row.id };
+  });
+}
+
+export const teamIdSchema = z.object({ id: uuid });
+export type TeamIdInput = z.infer<typeof teamIdSchema>;
+
+/**
+ * Remove a team and its memberships (M3-03), so an accidental or empty team
+ * does not block copying the previous cycle. The foreign key has no cascade,
+ * so the members go first; the audit trigger records both deletes.
+ */
+export async function removeTeam(user: SessionUser, input: TeamIdInput): Promise<void> {
+  assertCan(user, "duty.write");
+
+  await mutate(user, async (tx) => {
+    await loadTeam(tx, input.id);
+    await tx.delete(teamMember).where(eq(teamMember.teamId, input.id));
+    await tx.delete(team).where(eq(team.id, input.id));
   });
 }
 
