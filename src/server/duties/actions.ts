@@ -1,5 +1,7 @@
 "use server";
 
+import "server-only";
+
 /**
  * The Server Actions for duty cycles (M3-01). The logic lives in `mutations.ts`
  * so the DB tests can call it without a form; this file wires the shapes and

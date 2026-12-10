@@ -201,6 +201,16 @@ describe("copyCycleTeams", () => {
     expect(copied).toEqual([{ dutyId: pooja }]);
   });
 
+  it("says the previous cycle has no teams when it is empty", async () => {
+    const admin = await makeUser("admin");
+    await makeCycle("2026-11-01", "2026-11-15");
+    const target = await makeCycle("2026-11-16", "2026-11-30");
+
+    await expect(copyCycleTeams(admin, { cycleId: target })).rejects.toThrow(
+      /no teams to copy/i,
+    );
+  });
+
   it("refuses when every team in the previous cycle belongs to a retired duty", async () => {
     const admin = await makeUser("admin");
     const retired = await dutyId("hall_cleaning");

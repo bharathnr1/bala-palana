@@ -3,6 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { academicYearOf } from "@/lib/academic-year";
 import { strings } from "@/lib/strings";
 import { assertCan } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
@@ -10,6 +11,7 @@ import { currentAcademicYear } from "@/server/children/queries";
 import { getDb } from "@/server/db/client";
 import { child, cycle, enrolment, lookup, team, teamMember } from "@/server/db/schema";
 import { activeLookups, lookupsOf } from "@/server/lookups";
+import { preferences } from "@/server/settings/queries";
 
 export type CycleStatus = (typeof cycle.$inferSelect)["status"];
 
@@ -157,7 +159,9 @@ export type OnDutyMember = {
 
 /**
  * Who held `dutyId` on `on` (M3-04): `fn_on_duty` joined to the child's name
- * and this year's grade, leads first. One query, so the answer is a tap away.
+ * and the grade they were in during that day's academic year, leads first.
+ * One query, so the answer is a tap away. A historical answer must not be
+ * labelled with the grade the child happens to be in today.
  */
 export async function onDutyRoster(
   user: SessionUser,
@@ -165,7 +169,8 @@ export async function onDutyRoster(
   on: string,
 ): Promise<OnDutyMember[]> {
   assertCan(user, "duty.read");
-  const academicYear = await currentAcademicYear();
+  const { academicYearStartMonth } = await preferences();
+  const academicYear = academicYearOf(on, academicYearStartMonth);
 
   const rows = await getDb().execute<{
     child_id: string;
