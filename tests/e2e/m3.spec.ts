@@ -39,6 +39,9 @@ test("a teacher sees the board without any write controls", async ({ page }) => 
   await expect(page.getByRole("button", { name: "＋ Team" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit dates" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy last cycle" })).toHaveCount(0);
+  // The roster is read-only text, not a button that looks tappable but does
+  // nothing.
+  await expect(page.locator("button[draggable]")).toHaveCount(0);
 });
 
 test("the cycle switcher closes an open editor instead of carrying stale dates", async ({
@@ -52,6 +55,43 @@ test("the cycle switcher closes an open editor instead of carrying stale dates",
 
   await page.getByRole("link", { name: "Next cycle" }).click();
   await expect(page).toHaveURL(/cycle=/);
+
+  await expect(page.locator('input[name="startOn"]')).toHaveCount(0);
+});
+
+test("merging closes the dates editor instead of leaving stale dates", async ({ page }) => {
+  // The cycle calendar is shared by both browser projects; one run is enough.
+  test.skip(test.info().project.name !== "pixel-7", "shared cycle calendar");
+  await signIn(page, "Demo Coordinator");
+  await page.goto("/duties");
+  await expect(page.getByRole("button", { name: "Edit dates" })).toBeVisible();
+
+  // Work on the last cycle, which the other tests do not touch.
+  const next = page.getByRole("link", { name: "Next cycle" });
+  const cycleLabel = page.locator("p.min-w-0.flex-1").first();
+  while ((await next.getAttribute("aria-disabled")) !== "true") {
+    const previous = await cycleLabel.innerText();
+    await next.click();
+    await expect(cycleLabel).not.toHaveText(previous);
+  }
+
+  await page.getByRole("button", { name: "Edit dates" }).click();
+  const startOn = await page.locator('input[name="startOn"]').inputValue();
+  const endOn = await page.locator('input[name="endOn"]').inputValue();
+  const splitOn = nextDay(startOn);
+  test.skip(splitOn > endOn, "the last cycle is too short to split");
+
+  await page.getByRole("button", { name: "Split" }).click();
+  await page.locator('input[name="on"]').fill(splitOn);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator('input[name="on"]')).toHaveCount(0);
+
+  // The first half is selected. Open its dates, then merge the second half
+  // back in; the editor must not keep the pre-merge range.
+  await page.getByRole("button", { name: "Edit dates" }).click();
+  await expect(page.locator('input[name="startOn"]')).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Merge with next" }).click();
 
   await expect(page.locator('input[name="startOn"]')).toHaveCount(0);
 });
