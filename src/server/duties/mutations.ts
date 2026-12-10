@@ -401,7 +401,11 @@ export async function copyCycleTeams(
       .from(team)
       .where(eq(team.cycleId, previous.id))
       .orderBy(asc(team.sort));
-    if (sourceTeams.length === 0) throw new AppError("NOT_FOUND", strings.duties.errors.noPreviousCycle);
+    // The previous cycle exists but has nothing to copy; saying there is no
+    // earlier cycle sent coordinators looking for a calendar problem.
+    if (sourceTeams.length === 0) {
+      throw new AppError("NOT_FOUND", strings.duties.errors.noTeamsToCopy);
+    }
 
     // A retired or unset duty cannot take a new team (the board hides the
     // add-team button for those sections), so copying must not recreate one.

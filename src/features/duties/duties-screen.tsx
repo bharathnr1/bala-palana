@@ -89,6 +89,16 @@ function DutiesBoard({
 
   const sections = boardSections(duties, board, strings.duties.unassigned);
 
+  // Pause is reversible from the same button; a skipped cycle needs its own
+  // way back, or a mistaken skip is a dead end (the old path was Pause then
+  // Resume). `changeCycleStatus` already accepts every status.
+  const statusAction =
+    selected.status === "paused"
+      ? { status: "planned", label: strings.duties.resume }
+      : selected.status === "skipped"
+        ? { status: "planned", label: strings.duties.reopen }
+        : { status: "paused", label: strings.duties.pause };
+
   function moveToTeam(memberId: string, toTeamId: string): void {
     run("move", () => moveMember(form({ id: memberId, toTeamId })));
   }
@@ -149,20 +159,11 @@ function DutiesBoard({
             disabled={busy}
             onClick={() =>
               run("status", () =>
-                setCycleStatus(
-                  form({
-                    id: selected.id,
-                    status: selected.status === "paused" ? "planned" : "paused",
-                  }),
-                ),
+                setCycleStatus(form({ id: selected.id, status: statusAction.status })),
               )
             }
           >
-            {pendingKey === "status"
-              ? strings.duties.updating
-              : selected.status === "paused"
-                ? strings.duties.resume
-                : strings.duties.pause}
+            {pendingKey === "status" ? strings.duties.updating : statusAction.label}
           </Button>
           <Button
             type="button"

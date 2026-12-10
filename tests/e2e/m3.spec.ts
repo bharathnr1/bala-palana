@@ -94,6 +94,12 @@ test("merging closes the dates editor instead of leaving stale dates", async ({ 
   await page.getByRole("button", { name: "Merge with next" }).click();
 
   await expect(page.locator('input[name="startOn"]')).toHaveCount(0);
+
+  // A skipped cycle is not a dead end: Reopen puts it back to planned.
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByText("Skipped", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Reopen" }).click();
+  await expect(page.getByText("Planned", { exact: true })).toBeVisible();
 });
 
 test("a coordinator swaps a child mid-cycle and the lookup follows the dates", async ({

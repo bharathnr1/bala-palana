@@ -488,6 +488,7 @@ export const strings = {
     copyLastCycle: "Copy last cycle",
     pause: "Pause",
     resume: "Resume",
+    reopen: "Reopen",
     skip: "Skip",
     editDates: "Edit dates",
     split: "Split",

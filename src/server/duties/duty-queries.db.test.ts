@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { addDaysISO, formatDateIST, todayISO } from "@/lib/dates";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
-import { appUser, child, cycle, lookup, team, teamMember } from "@/server/db/schema";
+import { appUser, child, cycle, enrolment, lookup, team, teamMember } from "@/server/db/schema";
 import { resetDatabase } from "../../../tests/db/helpers";
 
 import { dutyChoices, onDutyRoster } from "./queries";
@@ -130,6 +130,31 @@ describe("onDutyRoster", () => {
     expect(roster.map((row) => row.role)).toEqual(["lead", "member"]);
     expect(roster[0]?.childName).toBe("LEAD Child");
     expect(roster[0]?.childId).toBe(lead);
+  });
+
+  it("labels a historical answer with the grade of that academic year", async () => {
+    const pooja = await dutyId("pooja");
+    const cycleId = await makeCycle("2020-11-01", "2020-11-15");
+    const teamId = await makeTeam(cycleId, pooja);
+    const childId = await makeChild("HISTORICAL GRADE Child");
+    await getDb().insert(teamMember).values({ teamId, childId });
+
+    const [grade] = await getDb()
+      .select({ id: lookup.id })
+      .from(lookup)
+      .where(sql`${lookup.kind} = 'grade' and ${lookup.key} = 'grade_1'`)
+      .limit(1);
+    if (!grade) throw new Error("missing grade");
+    await getDb()
+      .insert(enrolment)
+      .values({ childId, academicYear: "2020-21", gradeId: grade.id });
+
+    const teacher = await makeUser("teacher");
+    const roster = await onDutyRoster(teacher, pooja, "2020-11-03");
+
+    expect(roster).toEqual([
+      { childId, childName: "HISTORICAL GRADE Child", gradeLabel: "Grade 1", role: "member" },
+    ]);
   });
 
   it("lists a child once when they hold two teams for the same duty", async () => {
