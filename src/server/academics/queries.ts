@@ -193,6 +193,10 @@ export type SubjectConcern = {
 /**
  * A child's open concerns grouped by subject (M4-03), newest concerns in the
  * journey. The visibility filter is the query's, as in every entry read (D13).
+ *
+ * Only top-level concerns count. A follow-up note inherits its parent's
+ * category and is `open` while it carries a follow-up date, so without the
+ * `parent_id` guard one concern would show up as several (M2-06, M6-04).
  */
 export async function childSubjectConcerns(
   user: SessionUser,
@@ -205,6 +209,7 @@ export async function childSubjectConcerns(
     eq(category.kind, "entry_category"),
     eq(category.key, "concern"),
     eq(entry.status, "open"),
+    isNull(entry.parentId),
     isNull(entry.deletedAt),
   ];
   if (!can(user, "restricted.read")) conditions.push(eq(entry.visibility, "staff"));
@@ -233,8 +238,7 @@ export async function assessmentOptions(user: SessionUser): Promise<AssessmentOp
   assertCan(user, "assessment.read");
 
   const rows = await activeLookups();
-  const ofKind = (kind: string) =>
-    lookupsOf(rows, kind).map(({ key, label }) => ({ key, label }));
+  const ofKind = (kind: string) => lookupsOf(rows, kind).map(({ key, label }) => ({ key, label }));
 
   return {
     grades: ofKind("grade"),

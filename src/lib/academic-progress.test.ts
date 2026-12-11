@@ -57,6 +57,35 @@ describe("groupAssessmentsByYear", () => {
     });
   });
 
+  it("shows marks recorded without a maximum instead of dropping them", () => {
+    const years = groupAssessmentsByYear([row({ marks: 50 })]);
+
+    expect(years[0]?.subjects[0]?.cells.term_1).toEqual({ kind: "text", text: "50" });
+  });
+
+  it("keeps a grade letter and remark alongside marks", () => {
+    const years = groupAssessmentsByYear([
+      row({ marks: 45, maxMarks: 50, gradeLetter: "A", remark: "Improving." }),
+    ]);
+
+    expect(years[0]?.subjects[0]?.cells.term_1).toEqual({
+      kind: "marks",
+      marks: 45,
+      maxMarks: 50,
+      pct: 90,
+      extra: "A · Improving.",
+    });
+  });
+
+  it("combines a grade letter and a remark when there are no marks", () => {
+    const years = groupAssessmentsByYear([row({ gradeLetter: "A", remark: "Improving." })]);
+
+    expect(years[0]?.subjects[0]?.cells.term_1).toEqual({
+      kind: "text",
+      text: "A · Improving.",
+    });
+  });
+
   it("keeps years newest first and trends only across percentage rows", () => {
     const years = groupAssessmentsByYear([
       row({ academicYear: "2026-27", marks: 70, maxMarks: 100 }),
