@@ -5,7 +5,7 @@ import { strings } from "@/lib/strings";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { appUser, assessment, child, enrolment, entry, lookup } from "@/server/db/schema";
-import { createEntries, setEntryStatus } from "@/server/entries/mutations";
+import { addFollowUp, createEntries, setEntryStatus } from "@/server/entries/mutations";
 import { listChildTimeline } from "@/server/entries/timeline";
 import { resetDatabase } from "../../../tests/db/helpers";
 
@@ -341,6 +341,28 @@ describe("childSubjectConcerns", () => {
       ["english", 2],
       [null, 1],
     ]);
+  });
+
+  it("does not count follow-up notes as open concerns", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild("Threaded");
+
+    const concern = await createEntries(coordinator, {
+      childIds: [childId],
+      categoryKey: "concern",
+      subjectKey: "english",
+      note: "Reading.",
+    });
+    // A follow-up note inherits the concern category and is open while it
+    // carries a follow-up date, but it is not another concern (D13, M2-06).
+    await addFollowUp(coordinator, {
+      parentId: concern.ids[0]!,
+      note: "Spoke to the parent.",
+      followUpOn: "2099-01-01",
+    });
+
+    const rows = await childSubjectConcerns(coordinator, childId);
+    expect(rows.map((row) => [row.subjectKey, row.openCount])).toEqual([["english", 1]]);
   });
 });
 

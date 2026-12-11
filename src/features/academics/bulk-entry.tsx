@@ -135,16 +135,23 @@ export function BulkEntry({
     // A cleared row is a deletion, not an invalid value.
     if (isBlankValues(row.values)) {
       setErrors((current) => ({ ...current, [childId]: {} }));
-      if (!row.id) return;
+      if (!row.id) {
+        setStatus(childId, "idle");
+        return;
+      }
 
       setStatus(childId, "saving");
       const form = new FormData();
       form.set("id", row.id);
       const result = await removeAssessment(form);
       if (result.ok) {
+        // The server now holds a blank row with no id. Anything typed while
+        // the delete was in flight is newer than that and must be saved next.
+        const savedSignature = rowSignature({ ...row, id: null });
         write(childId, { id: null });
-        savedSignatures.current[childId] = signatureOf(childId) ?? "";
-        setStatus(childId, "saved");
+        savedSignatures.current[childId] = savedSignature;
+        if (signatureOf(childId) !== savedSignature) queueSave(childId);
+        else setStatus(childId, "saved");
       } else {
         setErrors((current) => ({
           ...current,
@@ -173,10 +180,15 @@ export function BulkEntry({
 
     const result = await saveAssessment(form);
     if (result.ok) {
+      // `row` is the snapshot that was sent. The reader may have typed more
+      // while the request was in flight; only the sent values are saved, so
+      // the saved signature must come from the snapshot, not the live row.
+      const savedSignature = rowSignature({ ...row, id: result.data.id });
       write(childId, { id: result.data.id });
-      savedSignatures.current[childId] = signatureOf(childId) ?? "";
+      savedSignatures.current[childId] = savedSignature;
       rememberMax(childId, latest.current[childId]?.values.maxMarks ?? "");
-      setStatus(childId, "saved");
+      if (signatureOf(childId) !== savedSignature) queueSave(childId);
+      else setStatus(childId, "saved");
     } else {
       setErrors((current) => ({
         ...current,

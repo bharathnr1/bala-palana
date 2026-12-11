@@ -17,7 +17,7 @@ export type ProgressRow = {
 };
 
 export type ProgressCell =
-  | { kind: "marks"; marks: number; maxMarks: number; pct: number }
+  | { kind: "marks"; marks: number; maxMarks: number; pct: number; extra?: string }
   | { kind: "text"; text: string }
   | null;
 
@@ -48,11 +48,28 @@ export function percentageOf(marks: number | null, maxMarks: number | null): num
 
 function cellFor(row: ProgressRow): ProgressCell {
   const pct = percentageOf(row.marks, row.maxMarks);
-  if (pct != null) {
-    return { kind: "marks", marks: row.marks ?? 0, maxMarks: row.maxMarks ?? 0, pct };
+  const extras = [row.gradeLetter, row.remark].filter(
+    (value): value is string => value != null && value.trim() !== "",
+  );
+
+  if (row.marks != null && row.maxMarks != null && pct != null) {
+    return {
+      kind: "marks",
+      marks: row.marks,
+      maxMarks: row.maxMarks,
+      pct,
+      ...(extras.length > 0 ? { extra: extras.join(" · ") } : {}),
+    };
   }
-  const text = row.gradeLetter ?? row.remark;
-  return text ? { kind: "text", text } : null;
+
+  // Marks without a usable maximum cannot be averaged, but they are still a
+  // recorded value (D10) and must not disappear from the table.
+  const parts: string[] = [];
+  if (row.marks != null) {
+    parts.push(row.maxMarks != null ? `${row.marks}/${row.maxMarks}` : String(row.marks));
+  }
+  parts.push(...extras);
+  return parts.length > 0 ? { kind: "text", text: parts.join(" · ") } : null;
 }
 
 /**

@@ -8,7 +8,8 @@ import { SubjectSparkline } from "./subject-sparkline";
 function cellText(cell: ProgressCell): string {
   if (!cell) return strings.academics.tab.notRecorded;
   if (cell.kind === "text") return cell.text;
-  return `${cell.marks}/${cell.maxMarks} · ${cell.pct}%`;
+  const base = `${cell.marks}/${cell.maxMarks} · ${cell.pct}%`;
+  return cell.extra ? `${base} · ${cell.extra}` : base;
 }
 
 /**
