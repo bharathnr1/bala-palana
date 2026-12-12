@@ -235,6 +235,12 @@ export async function addEvent(
 
   return mutate(user, async (tx) => {
     const existing = await requireAdmission(tx, input.admissionId);
+    // A converted admission is closed like the other mutations treat it: its
+    // history is complete, and a later event would move `interviewOn` on a
+    // record nothing works on any more.
+    if (existing.stage !== "applicant") {
+      throw new AppError("INVALID", strings.admissions.errors.closed);
+    }
     const occurredOn = input.occurredOn ?? todayISO();
 
     await insertEvent(tx, user.id, {

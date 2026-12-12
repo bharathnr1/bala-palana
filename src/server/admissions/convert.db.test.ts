@@ -11,6 +11,7 @@ import { listChildTimeline } from "@/server/entries/timeline";
 import { resetDatabase } from "../../../tests/db/helpers";
 
 import {
+  addEvent,
   changeStatus,
   convertToStudent,
   createEnquiry,
@@ -241,6 +242,27 @@ describe("after conversion", () => {
       }),
     ).rejects.toThrow(strings.admissions.errors.closed);
     expect(await currentStatusKey(saved.admissionId)).toBe("selected_as_student");
+  });
+
+  it("refuses an event on the closed admission", async () => {
+    const coordinator = await makeUser("coordinator");
+    const saved = await createEnquiry(coordinator, { fullName: "TEST Applicant" });
+    await convertToStudent(coordinator, conversion(saved.admissionId));
+
+    await expect(
+      addEvent(coordinator, {
+        admissionId: saved.admissionId,
+        kind: "note",
+        note: "TEST after conversion",
+      }),
+    ).rejects.toThrow(strings.admissions.errors.closed);
+
+    const events = await getDb()
+      .select({ id: admissionEvent.id })
+      .from(admissionEvent)
+      .where(eq(admissionEvent.admissionId, saved.admissionId));
+    // Still only the creation and the conversion events.
+    expect(events).toHaveLength(2);
   });
 
   it("refuses a follow-up on the closed admission", async () => {
