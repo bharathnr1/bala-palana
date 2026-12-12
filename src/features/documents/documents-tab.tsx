@@ -131,7 +131,7 @@ export function DocumentsTab({
             <Link
               href={`/children/${childId}?tab=documents&before=${encodeURIComponent(
                 last.createdAt.toISOString(),
-              )}`}
+              )}&beforeId=${last.id}`}
               className="text-primary text-sm underline-offset-4 hover:underline"
             >
               {strings.documents.showEarlier}

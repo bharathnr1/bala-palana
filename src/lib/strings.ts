@@ -322,6 +322,9 @@ export const strings = {
         title: "Title",
         from: "From",
         to: "To",
+        certificate: "Certificate",
+        certificateHint: "Optional. A photo or PDF; it opens from the Skills tab.",
+        certificateDone: "Certificate attached.",
       },
     },
     errors: {

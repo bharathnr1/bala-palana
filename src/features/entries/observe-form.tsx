@@ -8,8 +8,11 @@ import { ChipGroup } from "@/components/chip-group";
 import { FollowUpChips } from "@/components/follow-up-chips";
 import { Button } from "@/components/ui/button";
 import { addDaysISO, todayISO } from "@/lib/dates";
+import { documentExtension, MAX_DOCUMENT_BYTES } from "@/lib/documents";
+import { compressImage, isPdfWithinLimit, uploadFile } from "@/lib/file-upload";
 import { strings } from "@/lib/strings";
 import type { ActionResult } from "@/server/auth/action";
+import { beginDocumentUploadAction, saveDocumentAction } from "@/server/documents/actions";
 import { createEntry, removeEntry } from "@/server/entries/actions";
 import type { ObserveLookups } from "@/server/entries/lookups";
 
@@ -72,6 +75,13 @@ export function ObserveForm({
   const [dismissed, setDismissed] = useState(false);
   const [undone, setUndone] = useState(false);
   const [isUndoing, startUndo] = useTransition();
+  // The certificate (M6-04) uploads when it is chosen, so the hidden `details`
+  // already carries its document id when the entry is saved.
+  const [certificate, setCertificate] = useState<{ documentId: string; name: string } | null>(
+    null,
+  );
+  const [certificateError, setCertificateError] = useState<string | null>(null);
+  const [isUploadingCertificate, setUploadingCertificate] = useState(false);
 
   const [state, formAction, pending] = useActionState<ActionResult<CreateResult> | null, FormData>(
     async (_previous, formData) => (await createEntry(formData)) as ActionResult<CreateResult>,
@@ -96,7 +106,12 @@ export function ObserveForm({
       const level = lookups.achievementLevels.find((row) => row.key === levelKey);
       const result = lookups.achievementResults.find((row) => row.key === resultKey);
       return event && level && result
-        ? { event, levelId: level.id, resultId: result.id }
+        ? {
+            event,
+            levelId: level.id,
+            resultId: result.id,
+            ...(certificate ? { certificateDocumentId: certificate.documentId } : {}),
+          }
         : {};
     }
     if (categoryKey === "responsibility") {
@@ -115,6 +130,7 @@ export function ObserveForm({
     title,
     from,
     to,
+    certificate,
   ]);
 
   const detailsReady =
@@ -149,6 +165,78 @@ export function ObserveForm({
     setTagKeys((current) =>
       current.includes(key) ? current.filter((row) => row !== key) : [...current, key],
     );
+  }
+
+  /**
+   * Uploads the chosen certificate (M6-04) straight to the private bucket
+   * (D16), with the same two-phase flow the Documents tab uses (M6-02): begin
+   * mints the URL, the phone PUTs the file, `saveDocument` writes the row.
+   * The row is what the Skills tab's certificate link resolves through, and it
+   * stays a normal document of the child even if the entry is never saved.
+   */
+  async function uploadCertificate(file: File) {
+    const childId = selected[0];
+    if (!childId) {
+      setCertificateError(strings.entries.observe.needChild);
+      return;
+    }
+
+    setCertificateError(null);
+    setCertificate(null);
+    setUploadingCertificate(true);
+    try {
+      const isImage = file.type.startsWith("image/");
+      if (!isImage && file.type !== "application/pdf") {
+        setCertificateError(strings.documents.errors.typeNotAllowed);
+        return;
+      }
+      if (!isImage && !isPdfWithinLimit(file.size)) {
+        setCertificateError(strings.documents.errors.tooLarge);
+        return;
+      }
+
+      const blob = isImage ? await compressImage(file) : file;
+      if (!documentExtension(blob.type) || blob.size > MAX_DOCUMENT_BYTES) {
+        setCertificateError(
+          blob.size > MAX_DOCUMENT_BYTES
+            ? strings.documents.errors.tooLarge
+            : strings.documents.errors.typeNotAllowed,
+        );
+        return;
+      }
+
+      const begin = new FormData();
+      begin.set("childId", childId);
+      begin.set("kindKey", "certificate");
+      begin.set("mime", blob.type);
+      begin.set("sizeBytes", String(blob.size));
+
+      const started = await beginDocumentUploadAction(begin);
+      if (!started.ok) {
+        setCertificateError(started.error.message);
+        return;
+      }
+      await uploadFile(started.data.uploadUrl, blob, blob.type);
+
+      const row = new FormData();
+      row.set("id", started.data.id);
+      row.set("childId", childId);
+      row.set("kindKey", "certificate");
+      row.set("mime", blob.type);
+      row.set("sizeBytes", String(blob.size));
+
+      const saved = await saveDocumentAction(row);
+      if (!saved.ok) {
+        setCertificateError(saved.error.message);
+        return;
+      }
+
+      setCertificate({ documentId: started.data.id, name: file.name });
+    } catch {
+      setCertificateError(strings.documents.errors.uploadFailed);
+    } finally {
+      setUploadingCertificate(false);
+    }
   }
 
   // The toast stays for 10 seconds so Undo is within reach (04-ui-spec).
@@ -289,6 +377,33 @@ export function ObserveForm({
               </select>
             </Field>
           </div>
+          <Field id="observe-certificate" label={strings.entries.observe.details.certificate}>
+            <input
+              id="observe-certificate"
+              type="file"
+              accept="image/*,application/pdf"
+              disabled={isUploadingCertificate}
+              onChange={(change) => {
+                const file = change.target.files?.[0];
+                if (file) void uploadCertificate(file);
+              }}
+              className="w-full text-sm"
+            />
+            <p className="text-muted-foreground text-xs">
+              {strings.entries.observe.details.certificateHint}
+            </p>
+          </Field>
+          {isUploadingCertificate ? (
+            <p role="status" className="text-muted-foreground text-xs">
+              {strings.documents.uploading}
+            </p>
+          ) : null}
+          {certificate ? (
+            <p role="status" className="text-xs">
+              {strings.entries.observe.details.certificateDone}
+            </p>
+          ) : null}
+          {certificateError ? <Alert tone="error">{certificateError}</Alert> : null}
         </div>
       ) : null}
 
@@ -339,7 +454,7 @@ export function ObserveForm({
             type="submit"
             className="h-11 min-w-28"
             loading={pending}
-            disabled={selected.length === 0 || !detailsReady}
+            disabled={selected.length === 0 || !detailsReady || isUploadingCertificate}
           >
             {pending ? strings.entries.observe.saving : strings.entries.observe.save}
           </Button>

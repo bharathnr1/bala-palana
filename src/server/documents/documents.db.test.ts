@@ -154,6 +154,41 @@ describe("documents (M6-02)", () => {
     expect(list.rows.map((row) => row.id)).toEqual([other.id]);
   });
 
+  it("pages through documents that share a created_at without dropping any", async () => {
+    const coordinator = await makeUser("coordinator");
+    const childId = await makeChild();
+
+    // Rows written in one transaction share `created_at`, so the page
+    // boundary can fall inside one timestamp.
+    const first = await saveDocument(coordinator, input(childId, { title: "One" }));
+    const second = await saveDocument(coordinator, input(childId, { title: "Two" }));
+    const third = await saveDocument(coordinator, input(childId, { title: "Three" }));
+    await getDb()
+      .update(document)
+      .set({ createdAt: new Date("2026-06-01T09:00:00Z") })
+      .where(eq(document.childId, childId));
+
+    const page = await listChildDocuments(coordinator, childId, { limit: 2 });
+    expect(page.rows).toHaveLength(2);
+    expect(page.hasMore).toBe(true);
+
+    // The id breaks the tie within one timestamp, but uuid order is not
+    // insertion order; the cursor only has to lose no row and repeat none.
+    const last = page.rows.at(-1);
+    if (!last) throw new Error("missing page row");
+    const next = await listChildDocuments(coordinator, childId, {
+      limit: 2,
+      before: last.createdAt,
+      beforeId: last.id,
+    });
+    expect(next.rows).toHaveLength(1);
+    expect(next.hasMore).toBe(false);
+
+    const ids = [...page.rows, ...next.rows].map((row) => row.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(new Set(ids)).toEqual(new Set([first.id, second.id, third.id]));
+  });
+
   it("only lets an image be the profile photo, and only child writers set it", async () => {
     const coordinator = await makeUser("coordinator");
     const teacher = await makeUser("teacher");
