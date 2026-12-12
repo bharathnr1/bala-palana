@@ -84,7 +84,13 @@ export function ObserveForm({
   const [isUploadingCertificate, setUploadingCertificate] = useState(false);
 
   const [state, formAction, pending] = useActionState<ActionResult<CreateResult> | null, FormData>(
-    async (_previous, formData) => (await createEntry(formData)) as ActionResult<CreateResult>,
+    async (_previous, formData) => {
+      const result = (await createEntry(formData)) as ActionResult<CreateResult>;
+      // The certificate is spent with the save; keeping it would attach the
+      // same document to the next achievement silently (M6-04).
+      if (result.ok) setCertificate(null);
+      return result;
+    },
     null,
   );
 
@@ -146,6 +152,11 @@ export function ObserveForm({
     setSelected((current) =>
       current.includes(id) ? current.filter((row) => row !== id) : [...current, id],
     );
+    // A certificate belongs to the child it was uploaded for (M6-04); a changed
+    // selection must drop it, or the entry would reference another child's
+    // document row.
+    setCertificate(null);
+    setCertificateError(null);
   }
 
   function chooseCategory(key: string) {
@@ -243,20 +254,9 @@ export function ObserveForm({
   // The toast stays for 10 seconds so Undo is within reach (04-ui-spec).
   useEffect(() => {
     if (!state?.ok) return;
-    // The certificate is spent with the save; keeping it would attach the same
-    // document to the next achievement silently (M6-04).
-    setCertificate(null);
     const timer = setTimeout(() => setDismissed(true), 10_000);
     return () => clearTimeout(timer);
   }, [state]);
-
-  // A certificate belongs to the child it was uploaded for (M6-04); a changed
-  // selection must drop it, or the entry would reference another child's
-  // document row.
-  useEffect(() => {
-    setCertificate(null);
-    setCertificateError(null);
-  }, [selected]);
 
   function undo() {
     if (!state?.ok) return;
