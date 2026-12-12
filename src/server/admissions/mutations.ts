@@ -125,6 +125,10 @@ async function requireAdmission(
   tx: Tx,
   id: string,
 ): Promise<{ childId: string; interviewOn: string | null; stage: ChildStage }> {
+  // `for update` locks the child's row until this transaction commits, so two
+  // writers on one admission (a conversion and a stale tab's stage change)
+  // serialise instead of both reading `applicant` and racing past the
+  // one-way-conversion guard.
   const [row] = await tx
     .select({
       childId: admission.childId,
@@ -134,7 +138,8 @@ async function requireAdmission(
     .from(admission)
     .innerJoin(child, eq(child.id, admission.childId))
     .where(eq(admission.id, id))
-    .limit(1);
+    .limit(1)
+    .for("update");
   if (!row) throw new AppError("NOT_FOUND", strings.admissions.errors.notFound);
   return row;
 }
