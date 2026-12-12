@@ -6,7 +6,7 @@ import { getDb } from "@/server/db/client";
 import { appUser, child } from "@/server/db/schema";
 import { resetDatabase } from "../../../tests/db/helpers";
 
-import { addEvent, changeStatus, createEnquiry } from "./mutations";
+import { addEvent, changeStatus, convertToStudent, createEnquiry } from "./mutations";
 import { admissionBoard, admissionOptions, getAdmission } from "./queries";
 
 beforeEach(async () => {
@@ -69,10 +69,11 @@ describe("admissionBoard", () => {
     const coordinator = await makeUser("coordinator");
     const saved = await createEnquiry(coordinator, { fullName: "TEST Applicant" });
 
-    await changeStatus(coordinator, {
+    // The admitted stage comes from conversion (M5-03), not a stage change.
+    await convertToStudent(coordinator, {
       admissionId: saved.admissionId,
-      statusKey: "selected_as_student",
-      occurredOn: "2026-02-01",
+      consent: true,
+      joinedOn: "2026-02-01",
     });
 
     const board = await admissionBoard(coordinator);

@@ -829,7 +829,9 @@ export const strings = {
       groupUnknown: "Choose a valid group.",
       consent: "Record consent before converting the child to a student.",
       notApplicant: "Only an applicant can be converted to a student.",
-      closed: "This enquiry is closed; its stage can no longer change.",
+      closed: "This enquiry is closed; it can no longer change.",
+      useConvert:
+        "Use Convert to student to mark an applicant selected; it records consent and the first enrolment.",
     },
   },
 

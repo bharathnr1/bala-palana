@@ -6,6 +6,7 @@ import { z } from "zod";
 import { academicYearOf } from "@/lib/academic-year";
 import { ADMISSION_EVENT_KINDS, type AdmissionEventKind } from "@/lib/admissions";
 import type { ChildStage } from "@/lib/children";
+import { ADMITTED_STATUS_KEY } from "@/lib/funnel";
 import { todayISO } from "@/lib/dates";
 import { strings } from "@/lib/strings";
 import { AppError } from "@/server/auth/errors";
@@ -190,6 +191,11 @@ export async function changeStatus(
     if (existing.stage !== "applicant") {
       throw new AppError("INVALID", strings.admissions.errors.closed);
     }
+    // Only `convertToStudent` may mark an applicant selected: it is the one
+    // path that records consent and the first enrolment with the stage.
+    if (input.statusKey === ADMITTED_STATUS_KEY) {
+      throw new AppError("INVALID", strings.admissions.errors.useConvert);
+    }
     const statusId = await lookupId(
       tx,
       "admission_status",
@@ -259,6 +265,11 @@ export async function setNextAction(
 
   return mutate(user, async (tx) => {
     const existing = await requireAdmission(tx, input.admissionId);
+    // A converted admission is closed (M5-03): its follow-up would be filtered
+    // out of every list, so the form and the action both refuse it.
+    if (existing.stage !== "applicant") {
+      throw new AppError("INVALID", strings.admissions.errors.closed);
+    }
     // A follow-up always has an owner, or nobody would see it on Home. A date
     // without an assignee therefore goes to the person setting it.
     const assignedTo = input.assignedTo ?? (input.followUpOn ? user.id : null);
@@ -339,6 +350,11 @@ export async function createEnquiry(
         )
       : null;
     if (input.assignedTo) await assertAssignable(tx, input.assignedTo);
+    // A new enquiry cannot start at the admitted stage; consent and the first
+    // enrolment only happen through `convertToStudent` (M5-03).
+    if (input.statusKey === ADMITTED_STATUS_KEY) {
+      throw new AppError("INVALID", strings.admissions.errors.useConvert);
+    }
     const enquiryOn = input.enquiryOn ?? todayISO();
 
     const [saved] = await tx

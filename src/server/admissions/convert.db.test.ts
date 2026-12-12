@@ -14,6 +14,7 @@ import {
   changeStatus,
   convertToStudent,
   createEnquiry,
+  setNextAction,
   type ConvertToStudentInput,
 } from "./mutations";
 import { getAdmissionForChild } from "./queries";
@@ -240,5 +241,25 @@ describe("after conversion", () => {
       }),
     ).rejects.toThrow(strings.admissions.errors.closed);
     expect(await currentStatusKey(saved.admissionId)).toBe("selected_as_student");
+  });
+
+  it("refuses a follow-up on the closed admission", async () => {
+    const coordinator = await makeUser("coordinator");
+    const saved = await createEnquiry(coordinator, { fullName: "TEST Applicant" });
+    await convertToStudent(coordinator, conversion(saved.admissionId));
+
+    await expect(
+      setNextAction(coordinator, {
+        admissionId: saved.admissionId,
+        nextAction: "Call the family",
+        followUpOn: "2026-07-01",
+      }),
+    ).rejects.toThrow(strings.admissions.errors.closed);
+
+    const [row] = await getDb()
+      .select({ followUpOn: admission.followUpOn })
+      .from(admission)
+      .where(eq(admission.id, saved.admissionId));
+    expect(row?.followUpOn).toBeNull();
   });
 });

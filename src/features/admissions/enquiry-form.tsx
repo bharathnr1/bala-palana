@@ -6,6 +6,7 @@ import { useActionState } from "react";
 import { Alert } from "@/components/alert";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/submit-button";
+import { ADMITTED_STATUS_KEY } from "@/lib/funnel";
 import { strings } from "@/lib/strings";
 import type { ActionResult } from "@/server/auth/action";
 import { createAdmissionEnquiry } from "@/server/admissions/actions";
@@ -31,7 +32,9 @@ export function EnquiryForm({
 
   const errors = state && !state.ok ? (state.error.fieldErrors ?? {}) : {};
   const message = state && !state.ok ? state.error.message : null;
-  const defaultStage = options.statuses[0]?.key ?? "application_received";
+  // The admitted stage is reached only through Convert to student (M5-03).
+  const stages = options.statuses.filter((status) => status.key !== ADMITTED_STATUS_KEY);
+  const defaultStage = stages[0]?.key ?? "application_received";
 
   return (
     <form action={formAction} aria-busy={pending} className="max-w-2xl space-y-6">
@@ -150,7 +153,7 @@ export function EnquiryForm({
               defaultValue={defaultStage}
               className={INPUT}
             >
-              {options.statuses.map((option) => (
+              {stages.map((option) => (
                 <option key={option.key} value={option.key}>
                   {option.label}
                 </option>
