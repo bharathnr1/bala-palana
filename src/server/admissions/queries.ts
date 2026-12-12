@@ -64,7 +64,7 @@ export async function admissionOptions(user: SessionUser): Promise<AdmissionOpti
   };
 }
 
-export type FunnelRow = { status: string; count: number; followUpsDue: number };
+export type FunnelRow = { statusKey: string; status: string; count: number; followUpsDue: number };
 
 /** One row per active stage, in stage order (M5-01, read by the board). */
 export async function admissionFunnel(user: SessionUser): Promise<FunnelRow[]> {
@@ -72,6 +72,7 @@ export async function admissionFunnel(user: SessionUser): Promise<FunnelRow[]> {
 
   return getDb()
     .select({
+      statusKey: vAdmissionsFunnel.statusKey,
       status: vAdmissionsFunnel.status,
       count: vAdmissionsFunnel.count,
       followUpsDue: vAdmissionsFunnel.followUpsDue,
@@ -156,7 +157,9 @@ export async function admissionBoard(
   }
 
   const columns = options.statuses.map((status) => {
-    const funnelRow = funnel.find((entry) => entry.status === status.label);
+    // Matched by key: an admin can rename a stage's label at any time, but the
+    // key is what the rows and the funnel both carry.
+    const funnelRow = funnel.find((entry) => entry.statusKey === status.key);
     return {
       key: status.key,
       label: status.label,

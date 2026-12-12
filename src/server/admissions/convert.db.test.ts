@@ -10,7 +10,12 @@ import { admission, admissionEvent, appUser, child, enrolment, lookup } from "@/
 import { listChildTimeline } from "@/server/entries/timeline";
 import { resetDatabase } from "../../../tests/db/helpers";
 
-import { convertToStudent, createEnquiry, type ConvertToStudentInput } from "./mutations";
+import {
+  changeStatus,
+  convertToStudent,
+  createEnquiry,
+  type ConvertToStudentInput,
+} from "./mutations";
 import { getAdmissionForChild } from "./queries";
 
 beforeEach(async () => {
@@ -221,5 +226,19 @@ describe("after conversion", () => {
 
     const timeline = await listChildTimeline(teacher, saved.childId);
     expect(timeline.events.some((event) => event.kind === "admission")).toBe(false);
+  });
+
+  it("refuses to move the closed admission's stage afterwards", async () => {
+    const coordinator = await makeUser("coordinator");
+    const saved = await createEnquiry(coordinator, { fullName: "TEST Applicant" });
+    await convertToStudent(coordinator, conversion(saved.admissionId));
+
+    await expect(
+      changeStatus(coordinator, {
+        admissionId: saved.admissionId,
+        statusKey: "invited",
+      }),
+    ).rejects.toThrow(strings.admissions.errors.closed);
+    expect(await currentStatusKey(saved.admissionId)).toBe("selected_as_student");
   });
 });

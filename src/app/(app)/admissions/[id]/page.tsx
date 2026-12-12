@@ -181,16 +181,18 @@ export default async function AdmissionDetailPage({
             </section>
           ) : null}
 
-          <section className="rounded-xl border border-border p-4">
-            <ChangeStatusForm
-              // A new stage remounts the form, so its uncontrolled select
-              // shows the stage the page now reports (M5-03).
-              key={admission.statusKey}
-              admissionId={admission.id}
-              statuses={options.statuses}
-              currentStatusKey={admission.statusKey}
-            />
-          </section>
+          {admission.stage === "applicant" ? (
+            <section className="rounded-xl border border-border p-4">
+              <ChangeStatusForm
+                // A new stage remounts the form, so its uncontrolled select
+                // shows the stage the page now reports (M5-03).
+                key={admission.statusKey}
+                admissionId={admission.id}
+                statuses={options.statuses}
+                currentStatusKey={admission.statusKey}
+              />
+            </section>
+          ) : null}
 
           <section className="rounded-xl border border-border p-4">
             <AddEventForm admissionId={admission.id} />

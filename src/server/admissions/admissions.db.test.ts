@@ -385,9 +385,24 @@ describe("timeline and funnel", () => {
     const invited = funnel.find((row) => row.status === "Invited");
     const eligible = funnel.find((row) => row.status === "Not eligible");
 
-    expect(received).toEqual({ status: "Application received", count: 2, followUpsDue: 1 });
-    expect(invited).toEqual({ status: "Invited", count: 1, followUpsDue: 1 });
-    expect(eligible).toEqual({ status: "Not eligible", count: 0, followUpsDue: 0 });
+    expect(received).toEqual({
+      statusKey: "application_received",
+      status: "Application received",
+      count: 2,
+      followUpsDue: 1,
+    });
+    expect(invited).toEqual({
+      statusKey: "invited",
+      status: "Invited",
+      count: 1,
+      followUpsDue: 1,
+    });
+    expect(eligible).toEqual({
+      statusKey: "not_eligible",
+      status: "Not eligible",
+      count: 0,
+      followUpsDue: 0,
+    });
   });
 
   it("offers stages with their terminal flag and assignable staff only", async () => {
