@@ -167,7 +167,9 @@ export default async function AdmissionDetailPage({
         <AdmissionTimeline events={admission.events} />
       </section>
 
-      {canWrite ? (
+      {/* An applicant gets every form; a converted admission is closed and
+          its history is read-only here (M5-03). */}
+      {canWrite && admission.stage === "applicant" ? (
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
           {convertLookups ? (
             <section className="rounded-xl border border-border p-4 lg:col-span-2">
@@ -181,36 +183,30 @@ export default async function AdmissionDetailPage({
             </section>
           ) : null}
 
-          {admission.stage === "applicant" ? (
-            <section className="rounded-xl border border-border p-4">
-              <ChangeStatusForm
-                // A new stage remounts the form, so its uncontrolled select
-                // shows the stage the page now reports (M5-03).
-                key={admission.statusKey}
-                admissionId={admission.id}
-                statuses={options.statuses}
-                currentStatusKey={admission.statusKey}
-              />
-            </section>
-          ) : null}
+          <section className="rounded-xl border border-border p-4">
+            <ChangeStatusForm
+              // A new stage remounts the form, so its uncontrolled select
+              // shows the stage the page now reports (M5-03).
+              key={admission.statusKey}
+              admissionId={admission.id}
+              statuses={options.statuses}
+              currentStatusKey={admission.statusKey}
+            />
+          </section>
 
           <section className="rounded-xl border border-border p-4">
             <AddEventForm admissionId={admission.id} />
           </section>
 
-          {/* A closed admission has no open follow-up (M5-03), so its
-              follow-up form would only create work nothing ever shows. */}
-          {admission.stage === "applicant" ? (
-            <section className="rounded-xl border border-border p-4 lg:col-span-2">
-              <NextActionForm
-                admissionId={admission.id}
-                nextAction={admission.nextAction}
-                followUpOn={admission.followUpOn}
-                assignedTo={admission.assignedToId}
-                assignees={options.assignees}
-              />
-            </section>
-          ) : null}
+          <section className="rounded-xl border border-border p-4 lg:col-span-2">
+            <NextActionForm
+              admissionId={admission.id}
+              nextAction={admission.nextAction}
+              followUpOn={admission.followUpOn}
+              assignedTo={admission.assignedToId}
+              assignees={options.assignees}
+            />
+          </section>
         </div>
       ) : null}
     </>
