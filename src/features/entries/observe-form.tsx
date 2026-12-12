@@ -84,7 +84,13 @@ export function ObserveForm({
   const [isUploadingCertificate, setUploadingCertificate] = useState(false);
 
   const [state, formAction, pending] = useActionState<ActionResult<CreateResult> | null, FormData>(
-    async (_previous, formData) => (await createEntry(formData)) as ActionResult<CreateResult>,
+    async (_previous, formData) => {
+      const result = (await createEntry(formData)) as ActionResult<CreateResult>;
+      // The certificate is spent with the save; keeping it would attach the
+      // same document to the next achievement silently (M6-04).
+      if (result.ok) setCertificate(null);
+      return result;
+    },
     null,
   );
 
@@ -146,6 +152,11 @@ export function ObserveForm({
     setSelected((current) =>
       current.includes(id) ? current.filter((row) => row !== id) : [...current, id],
     );
+    // A certificate belongs to the child it was uploaded for (M6-04); a changed
+    // selection must drop it, or the entry would reference another child's
+    // document row.
+    setCertificate(null);
+    setCertificateError(null);
   }
 
   function chooseCategory(key: string) {
@@ -175,11 +186,12 @@ export function ObserveForm({
    * stays a normal document of the child even if the entry is never saved.
    */
   async function uploadCertificate(file: File) {
-    const childId = selected[0];
-    if (!childId) {
-      setCertificateError(strings.entries.observe.needChild);
+    // The document row belongs to one child, so the upload needs exactly one.
+    if (selected.length !== 1) {
+      setCertificateError(strings.entries.observe.details.certificateOneChild);
       return;
     }
+    const childId = selected[0];
 
     setCertificateError(null);
     setCertificate(null);

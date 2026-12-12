@@ -6,7 +6,7 @@ import { strings } from "@/lib/strings";
 import { AppError } from "@/server/auth/errors";
 import type { SessionUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
-import { appUser, child, entry, entryTag, lookup } from "@/server/db/schema";
+import { appUser, child, document, entry, entryTag, lookup } from "@/server/db/schema";
 
 import { listOpenFollowUps } from "../follow-ups/queries";
 import { observeLookups } from "./lookups";
@@ -591,5 +591,109 @@ describe("listEntriesForChild paging", () => {
     expect(second.hasMore).toBe(false);
     const ids = [...first.rows, ...second.rows].map((row) => row.id);
     expect(new Set(ids).size).toBe(60);
+  });
+});
+
+describe("achievement certificates (M6-04)", () => {
+  async function makeDocument(childId: string): Promise<string> {
+    const [kind] = await getDb()
+      .select({ id: lookup.id })
+      .from(lookup)
+      .where(and(eq(lookup.kind, "document_kind"), eq(lookup.key, "certificate")))
+      .limit(1);
+    if (!kind) throw new Error("missing document_kind certificate");
+    const [row] = await getDb()
+      .insert(document)
+      .values({
+        id: crypto.randomUUID(),
+        childId,
+        kindId: kind.id,
+        filePath: `children/${childId}/${crypto.randomUUID()}.pdf`,
+        mime: "application/pdf",
+      })
+      .returning({ id: document.id });
+    if (!row) throw new Error("document insert failed");
+    return row.id;
+  }
+
+  const achievementDetails = (certificateDocumentId?: string) => ({
+    event: "Sports day",
+    levelId: crypto.randomUUID(),
+    resultId: crypto.randomUUID(),
+    ...(certificateDocumentId ? { certificateDocumentId } : {}),
+  });
+
+  it("accepts a certificate that belongs to the entry's child", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Certified");
+    const certificateId = await makeDocument(childId);
+
+    const saved = await createEntries(teacher, {
+      childIds: [childId],
+      categoryKey: "achievement",
+      note: "Won the race.",
+      details: achievementDetails(certificateId),
+    });
+    expect((await entryRow(saved.ids[0]!)).details).toMatchObject({
+      certificateDocumentId: certificateId,
+    });
+  });
+
+  it("refuses a certificate that belongs to another child", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Hers");
+    const otherId = await makeChild("Theirs");
+    const certificateId = await makeDocument(otherId);
+
+    await expect(
+      createEntries(teacher, {
+        childIds: [childId],
+        categoryKey: "achievement",
+        note: "Wrong certificate.",
+        details: achievementDetails(certificateId),
+      }),
+    ).rejects.toThrow(strings.entries.errors.details);
+  });
+
+  it("refuses a certificate on a group save, which shares details verbatim", async () => {
+    const teacher = await makeUser("teacher");
+    const childIds = await Promise.all([makeChild("One"), makeChild("Two")]);
+    const certificateId = await makeDocument(childIds[0]!);
+
+    await expect(
+      createEntries(teacher, {
+        childIds,
+        categoryKey: "achievement",
+        note: "Group achievement with one certificate.",
+        details: achievementDetails(certificateId),
+      }),
+    ).rejects.toThrow(strings.entries.errors.certificateOneChild);
+  });
+
+  it("keeps the same rule when an edit adds or moves a certificate", async () => {
+    const teacher = await makeUser("teacher");
+    const childId = await makeChild("Edited");
+    const otherId = await makeChild("Other");
+    const certificateId = await makeDocument(childId);
+
+    const saved = await createEntries(teacher, {
+      childIds: [childId],
+      categoryKey: "achievement",
+      note: "Won the race.",
+      details: achievementDetails(),
+    });
+
+    await updateEntry(teacher, {
+      id: saved.ids[0]!,
+      details: achievementDetails(certificateId),
+    });
+    expect((await entryRow(saved.ids[0]!)).details).toMatchObject({
+      certificateDocumentId: certificateId,
+    });
+
+    const foreign = await makeDocument(otherId);
+    await expect(
+      updateEntry(teacher, { id: saved.ids[0]!, details: achievementDetails(foreign) }),
+    ).rejects.toThrow(strings.entries.errors.details);
   });
 });
