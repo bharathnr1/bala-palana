@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
@@ -70,14 +70,25 @@ export async function documentKinds(user: SessionUser): Promise<DocumentKind[]> 
 export async function listChildDocuments(
   user: SessionUser,
   childId: string,
-  options: { before?: Date; limit?: number } = {},
+  options: { before?: Date; beforeId?: string; limit?: number } = {},
 ): Promise<DocumentList> {
   assertCan(user, "child.read");
   const limit = Math.min(options.limit ?? DOCUMENTS_PAGE_SIZE, DOCUMENTS_PAGE_SIZE);
 
   const conditions = [eq(document.childId, childId), isNull(document.deletedAt)];
   if (!can(user, "restricted.read")) conditions.push(eq(document.restricted, false));
-  if (options.before) conditions.push(lt(document.createdAt, options.before));
+  // The cursor is (created_at, id), matching the order. Rows written in one
+  // transaction share `created_at`, so a timestamp-only cursor would drop the
+  // rest of the batch when it straddles a page boundary.
+  if (options.before && options.beforeId) {
+    const cursor = or(
+      lt(document.createdAt, options.before),
+      and(eq(document.createdAt, options.before), lt(document.id, options.beforeId)),
+    );
+    if (cursor) conditions.push(cursor);
+  } else if (options.before) {
+    conditions.push(lt(document.createdAt, options.before));
+  }
 
   const rows = await getDb()
     .select({

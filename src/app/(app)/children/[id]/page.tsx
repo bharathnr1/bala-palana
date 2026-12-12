@@ -159,7 +159,8 @@ export default async function ChildProfilePage({
   const isAdmission = active?.key === "admission";
   const admission = isAdmission ? await getAdmissionForChild(user, id) : null;
 
-  // One `before` cursor serves the Health and Documents lists (M6-01, M6-02).
+  // One `before`/`beforeId` cursor serves the Health and Documents lists
+  // (M6-01, M6-02).
   const beforeRaw = first(beforeParam);
   const parsedBefore = beforeRaw ? new Date(beforeRaw) : undefined;
   const before = parsedBefore && !Number.isNaN(parsedBefore.getTime()) ? parsedBefore : undefined;
@@ -183,7 +184,10 @@ export default async function ChildProfilePage({
   // reader may not see; the kind list drops the kinds they may not upload.
   const isDocuments = active?.key === "documents";
   const documentsData = isDocuments
-    ? await Promise.all([listChildDocuments(user, id, { before }), documentKinds(user)])
+    ? await Promise.all([
+        listChildDocuments(user, id, { before, beforeId }),
+        documentKinds(user),
+      ])
     : null;
 
   // The Family tab (M6-03): guardians (shared with siblings), siblings and
