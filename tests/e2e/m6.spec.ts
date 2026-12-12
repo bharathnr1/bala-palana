@@ -95,12 +95,20 @@ test("health and restricted documents follow the role matrix", async ({ page }) 
   await expect(page.getByRole("status")).toContainText("Saved for 1 child");
   await signOut(page);
 
-  // Management reads health but cannot edit it.
+  // Management reads health but cannot edit it, and reads documents — the
+  // restricted kind included — without an upload form (M6-02).
   await signIn(page, "Demo Management");
   await page.goto(`${childUrl}?tab=health`);
   await expect(page.getByRole("link", { name: "Health", exact: true })).toHaveCount(1);
   await expect(page.getByText("Keep the inhaler in the staff room.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Save health details" })).toHaveCount(0);
+
+  await page.goto(`${childUrl}?tab=documents`);
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Birth certificate" }).first(),
+  ).toBeVisible();
+  await expect(page.getByText("Aadhaar card", { exact: true })).toBeVisible();
+  await expect(page.locator("#document-kind")).toHaveCount(0);
   await signOut(page);
 
   // A teacher gets the medical alert but neither the Health tab nor its data.
