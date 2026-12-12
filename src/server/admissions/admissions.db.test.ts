@@ -56,6 +56,15 @@ async function lookupId(kind: string, key: string): Promise<string> {
   return row.id;
 }
 
+async function currentStatusKey(admissionId: string): Promise<string> {
+  const [row] = await getDb()
+    .select({ key: lookup.key })
+    .from(admission)
+    .innerJoin(lookup, eq(lookup.id, admission.statusId))
+    .where(eq(admission.id, admissionId));
+  return row?.key ?? "";
+}
+
 function enquiry(overrides: Partial<CreateEnquiryInput> = {}): CreateEnquiryInput {
   return { fullName: "TEST Applicant", ...overrides };
 }
@@ -133,6 +142,20 @@ describe("createEnquiry", () => {
     });
   });
 
+  it("cannot start at the admitted stage", async () => {
+    const coordinator = await makeUser("coordinator");
+
+    await expect(
+      createEnquiry(coordinator, enquiry({ statusKey: "selected_as_student" })),
+    ).rejects.toThrow(strings.admissions.errors.useConvert);
+    // The rejected enquiry wrote no child and no admission.
+    const applicants = await getDb()
+      .select({ id: child.id })
+      .from(child)
+      .where(eq(child.fullName, "TEST Applicant"));
+    expect(applicants).toHaveLength(0);
+  });
+
   it("lets a coordinator write but not management or a teacher", async () => {
     const management = await makeUser("management");
     const teacher = await makeUser("teacher");
@@ -207,6 +230,25 @@ describe("changeStatus", () => {
     await expect(
       changeStatus(management, { admissionId: saved.admissionId, statusKey: "invited" }),
     ).rejects.toThrow("admission.write");
+  });
+
+  it("reaches the admitted stage only through conversion", async () => {
+    const coordinator = await makeUser("coordinator");
+    const saved = await createEnquiry(coordinator, enquiry());
+
+    await expect(
+      changeStatus(coordinator, {
+        admissionId: saved.admissionId,
+        statusKey: "selected_as_student",
+      }),
+    ).rejects.toThrow(strings.admissions.errors.useConvert);
+    expect(await currentStatusKey(saved.admissionId)).toBe("application_received");
+    // Nothing was written: still only the creation event.
+    const events = await getDb()
+      .select({ id: admissionEvent.id })
+      .from(admissionEvent)
+      .where(eq(admissionEvent.admissionId, saved.admissionId));
+    expect(events).toHaveLength(1);
   });
 });
 

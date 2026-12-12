@@ -198,15 +198,19 @@ export default async function AdmissionDetailPage({
             <AddEventForm admissionId={admission.id} />
           </section>
 
-          <section className="rounded-xl border border-border p-4 lg:col-span-2">
-            <NextActionForm
-              admissionId={admission.id}
-              nextAction={admission.nextAction}
-              followUpOn={admission.followUpOn}
-              assignedTo={admission.assignedToId}
-              assignees={options.assignees}
-            />
-          </section>
+          {/* A closed admission has no open follow-up (M5-03), so its
+              follow-up form would only create work nothing ever shows. */}
+          {admission.stage === "applicant" ? (
+            <section className="rounded-xl border border-border p-4 lg:col-span-2">
+              <NextActionForm
+                admissionId={admission.id}
+                nextAction={admission.nextAction}
+                followUpOn={admission.followUpOn}
+                assignedTo={admission.assignedToId}
+                assignees={options.assignees}
+              />
+            </section>
+          ) : null}
         </div>
       ) : null}
     </>

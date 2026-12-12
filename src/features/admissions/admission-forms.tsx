@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { Alert } from "@/components/alert";
 import { SubmitButton } from "@/components/submit-button";
 import { ADMISSION_EVENT_KINDS } from "@/lib/admissions";
+import { ADMITTED_STATUS_KEY } from "@/lib/funnel";
 import { strings } from "@/lib/strings";
 import type { ActionResult } from "@/server/auth/action";
 import {
@@ -113,6 +114,8 @@ export function ChangeStatusForm({
   currentStatusKey: string;
 }) {
   const { formAction, pending, errors, error, saved } = useAdmissionForm(changeAdmissionStatus);
+  // The admitted stage is reached only through Convert to student (M5-03).
+  const stages = statuses.filter((status) => status.key !== ADMITTED_STATUS_KEY);
 
   return (
     <form action={formAction} aria-busy={pending} className="space-y-3">
@@ -123,7 +126,7 @@ export function ChangeStatusForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <Field id="statusKey" label={strings.admissions.detail.stage} error={errors.statusKey?.[0]}>
           <select id="statusKey" name="statusKey" className={INPUT} defaultValue={currentStatusKey}>
-            {statuses.map((status) => (
+            {stages.map((status) => (
               <option key={status.key} value={status.key}>
                 {status.label}
               </option>
