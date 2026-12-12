@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { academicYearOf } from "@/lib/academic-year";
 import { ADMISSION_EVENT_KINDS, type AdmissionEventKind } from "@/lib/admissions";
+import type { ChildStage } from "@/lib/children";
 import { todayISO } from "@/lib/dates";
 import { strings } from "@/lib/strings";
 import { AppError } from "@/server/auth/errors";
@@ -122,10 +123,15 @@ async function academicYearFor(tx: Tx, date: string): Promise<string> {
 async function requireAdmission(
   tx: Tx,
   id: string,
-): Promise<{ childId: string; interviewOn: string | null }> {
+): Promise<{ childId: string; interviewOn: string | null; stage: ChildStage }> {
   const [row] = await tx
-    .select({ childId: admission.childId, interviewOn: admission.interviewOn })
+    .select({
+      childId: admission.childId,
+      interviewOn: admission.interviewOn,
+      stage: child.stage,
+    })
     .from(admission)
+    .innerJoin(child, eq(child.id, admission.childId))
     .where(eq(admission.id, id))
     .limit(1);
   if (!row) throw new AppError("NOT_FOUND", strings.admissions.errors.notFound);
@@ -178,6 +184,12 @@ export async function changeStatus(
 
   return mutate(user, async (tx) => {
     const existing = await requireAdmission(tx, input.admissionId);
+    // Conversion closes the record (M5-03): once the child is a student the
+    // admission must stay at `selected_as_student`, or the funnel would count
+    // a student as an active enquiry.
+    if (existing.stage !== "applicant") {
+      throw new AppError("INVALID", strings.admissions.errors.closed);
+    }
     const statusId = await lookupId(
       tx,
       "admission_status",
