@@ -9,7 +9,7 @@ import { AppError } from "@/server/auth/errors";
 import { assertCan, can } from "@/server/auth/permissions";
 import type { SessionUser } from "@/server/auth/session";
 import { mutate, type Tx } from "@/server/db/mutate";
-import { child, entry, entryTag, lookup } from "@/server/db/schema";
+import { child, document, entry, entryTag, lookup } from "@/server/db/schema";
 
 import { categoryAllowsFollowUp, categoryFlags, parseEntryDetails } from "./categories";
 
@@ -168,6 +168,34 @@ async function assertChildrenExist(tx: Tx, ids: string[]): Promise<void> {
 }
 
 /**
+ * An achievement's certificate document belongs to the child it was uploaded
+ * for (M6-04), so the entry may carry it only for that child, and only one
+ * child at a time — a group save shares `details` verbatim.
+ */
+async function assertCertificateMatches(
+  tx: Tx,
+  certificateId: unknown,
+  childIds: readonly string[],
+): Promise<void> {
+  if (typeof certificateId !== "string") return;
+  if (childIds.length !== 1) {
+    throw new AppError("INVALID", strings.entries.errors.certificateOneChild);
+  }
+  const [row] = await tx
+    .select({ id: document.id })
+    .from(document)
+    .where(
+      and(
+        eq(document.id, certificateId),
+        eq(document.childId, childIds[0]),
+        isNull(document.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!row) throw new AppError("INVALID", strings.entries.errors.details);
+}
+
+/**
  * A corrective action must hang off a concern for the same child (02-schema
  * § Examples), and it inherits the concern's visibility so a restricted
  * concern never gains a staff-visible child (D13).
@@ -233,6 +261,7 @@ export async function createEntries(
     if (!parsed.ok) throw new AppError("INVALID", strings.entries.errors.details);
 
     await assertChildrenExist(tx, childIds);
+    await assertCertificateMatches(tx, parsed.details.certificateDocumentId, childIds);
     const subjectId = await lookupId(tx, "subject", input.subjectKey);
     const tagIds = await lookupIds(tx, "tag", input.tagKeys ?? []);
     const parent =
@@ -321,6 +350,7 @@ export async function updateEntry(
       const parsed = parseEntryDetails(row.categoryKey, input.details);
       if (!parsed.ok) throw new AppError("INVALID", strings.entries.errors.details);
       patch.details = parsed.details;
+      await assertCertificateMatches(tx, parsed.details.certificateDocumentId, [row.childId]);
     }
 
     await tx.update(entry).set(patch).where(eq(entry.id, input.id));

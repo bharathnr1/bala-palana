@@ -325,6 +325,7 @@ export const strings = {
         certificate: "Certificate",
         certificateHint: "Optional. A photo or PDF; it opens from the Skills tab.",
         certificateDone: "Certificate attached.",
+        certificateOneChild: "Choose one child to attach a certificate.",
       },
     },
     errors: {
@@ -335,6 +336,7 @@ export const strings = {
       followUpParent: "A corrective action must belong to a concern for the same child.",
       followUpCategory: "A follow-up note cannot be added to this entry.",
       singleChild: "A corrective action is recorded for one child at a time.",
+      certificateOneChild: "A certificate is recorded for one child at a time.",
       forbidden: "You cannot change this entry.",
       deleteTooLate: "You can only delete your own entry within 24 hours.",
       alreadyClosed: "That follow-up is already closed.",

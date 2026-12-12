@@ -175,11 +175,12 @@ export function ObserveForm({
    * stays a normal document of the child even if the entry is never saved.
    */
   async function uploadCertificate(file: File) {
-    const childId = selected[0];
-    if (!childId) {
-      setCertificateError(strings.entries.observe.needChild);
+    // The document row belongs to one child, so the upload needs exactly one.
+    if (selected.length !== 1) {
+      setCertificateError(strings.entries.observe.details.certificateOneChild);
       return;
     }
+    const childId = selected[0];
 
     setCertificateError(null);
     setCertificate(null);
@@ -242,9 +243,20 @@ export function ObserveForm({
   // The toast stays for 10 seconds so Undo is within reach (04-ui-spec).
   useEffect(() => {
     if (!state?.ok) return;
+    // The certificate is spent with the save; keeping it would attach the same
+    // document to the next achievement silently (M6-04).
+    setCertificate(null);
     const timer = setTimeout(() => setDismissed(true), 10_000);
     return () => clearTimeout(timer);
   }, [state]);
+
+  // A certificate belongs to the child it was uploaded for (M6-04); a changed
+  // selection must drop it, or the entry would reference another child's
+  // document row.
+  useEffect(() => {
+    setCertificate(null);
+    setCertificateError(null);
+  }, [selected]);
 
   function undo() {
     if (!state?.ok) return;
