@@ -51,7 +51,10 @@ const TABS: readonly { key: TabKey; action: Parameters<typeof can>[1] }[] = [
   { key: "responsibilities", action: "duty.read" },
   { key: "health", action: "restricted.read" },
   { key: "family", action: "child.read" },
-  { key: "documents", action: "document.upload" },
+  // Viewing documents needs only `child.read` (the query still filters
+  // restricted rows); `document.upload` gates the upload form inside the tab,
+  // so a viewer without it — management — can still read (M6-02).
+  { key: "documents", action: "child.read" },
   { key: "fees", action: "fee.read" },
   { key: "admission", action: "admission.read" },
 ];
