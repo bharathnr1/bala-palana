@@ -1,4 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
+import postgres from "postgres";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { addDaysISO, todayISO } from "@/lib/dates";
@@ -230,6 +231,42 @@ describe("changeStatus", () => {
     await expect(
       changeStatus(management, { admissionId: saved.admissionId, statusKey: "invited" }),
     ).rejects.toThrow("admission.write");
+  });
+
+  it("waits for a concurrent writer on the same child before changing the stage", async () => {
+    const coordinator = await makeUser("coordinator");
+    const saved = await createEnquiry(coordinator, enquiry());
+
+    // A second session holding the child's row lock, as a conversion in
+    // flight in another tab would. The lock is held, deterministically,
+    // before the mutation under test starts.
+    const raw = postgres(process.env.DATABASE_URL ?? "", { max: 1, onnotice: () => {} });
+    try {
+      await raw`begin`;
+      await raw`select id from child where id = ${saved.childId} for update`;
+
+      const change = changeStatus(coordinator, {
+        admissionId: saved.admissionId,
+        statusKey: "invited",
+      });
+      // The stage change must sit on the lock, not read past it: a stage
+      // change that skips a just-committed conversion would put a student's
+      // admission back in an active funnel column. Once the mutation can read
+      // a committed stage it never blocks again, so the bounded race only
+      // decides how long we watch, never the outcome.
+      const observed = await Promise.race([
+        change.then(() => "completed" as const),
+        new Promise<"still-waiting">((resolve) => setTimeout(() => resolve("still-waiting"), 2_000)),
+      ]);
+      expect(observed).toBe("still-waiting");
+
+      await raw`commit`;
+      // The child stayed an applicant, so the change lands once the lock frees.
+      await expect(change).resolves.toMatchObject({ id: saved.admissionId });
+      expect(await currentStatusKey(saved.admissionId)).toBe("invited");
+    } finally {
+      await raw.end();
+    }
   });
 
   it("reaches the admitted stage only through conversion", async () => {
