@@ -163,6 +163,18 @@ describe("pending dues", () => {
     const rows = await pendingDues(admin, { overdueOnly: true });
     expect(rows.map((row) => row.childName)).toEqual(["Overdue Child"]);
   });
+
+  it("breaks a due-date tie by the larger balance first", async () => {
+    const admin = await makeUser("admin");
+    const { id: smallChild } = await createChild("Small Dues Child");
+    const { id: bigChild } = await createChild("Big Dues Child");
+
+    await addFee(admin, smallChild, { dueOn: "2020-01-01", amount: 10000 });
+    await addFee(admin, bigChild, { dueOn: "2020-01-01", amount: 50000 });
+
+    const rows = await pendingDues(admin, { overdueOnly: true });
+    expect(rows.map((row) => row.childName)).toEqual(["Big Dues Child", "Small Dues Child"]);
+  });
 });
 
 describe("permissions", () => {
@@ -186,6 +198,18 @@ describe("permissions", () => {
 });
 
 describe("payment receipt", () => {
+  it("refuses to void a payment of a soft-deleted fee", async () => {
+    const admin = await makeUser("admin");
+    const { id: childId } = await createChild("Deleted Fee Void Child");
+    const feeId = await addFee(admin, childId);
+    const made = await recordPayment(admin, { feeId, amount: 20000, paidOn: "2026-06-20" });
+    await deleteFee(admin, { id: feeId });
+
+    await expect(voidPayment(admin, { id: made.id })).rejects.toThrow(
+      strings.fees.errors.paymentMissing,
+    );
+  });
+
   it("accepts a receipt document of the same child and refuses another child's", async () => {
     const admin = await makeUser("admin");
     const { id: childId } = await createChild("Receipt Child");

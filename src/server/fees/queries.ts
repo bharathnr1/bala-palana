@@ -149,10 +149,11 @@ export type PendingDue = {
 };
 
 /**
- * Fees that still have money outstanding, earliest due first; `overdueOnly`
- * keeps only those whose date has passed (M7-01, read by `/fees/pending` in
- * M7-02). The list is capped like the admissions board, because a whole school
- * can have more open fees than a phone should render at once.
+ * Fees that still have money outstanding, due date first and the larger
+ * balance first within a date (M7-01, read by `/fees/pending` in M7-02; the
+ * UI spec sorts the list by due date and amount). The list is capped like the
+ * admissions board, because a whole school can have more open fees than a
+ * phone should render at once.
  */
 export const PENDING_DUES_LIMIT = 500;
 
@@ -180,6 +181,6 @@ export async function pendingDues(
     })
     .from(vFeeBalance)
     .where(and(gt(vFeeBalance.balancePaise, 0), overdue))
-    .orderBy(asc(vFeeBalance.dueOn), asc(vFeeBalance.childName))
+    .orderBy(asc(vFeeBalance.dueOn), desc(vFeeBalance.balancePaise))
     .limit(PENDING_DUES_LIMIT);
 }

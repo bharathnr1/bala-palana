@@ -228,7 +228,11 @@ export async function recordPayment(
   });
 }
 
-/** Voids a payment by soft-deleting it; the balance goes back up (D12). */
+/**
+ * Voids a payment by soft-deleting it; the balance goes back up (D12). Like
+ * every other fee write, it refuses a payment of a fee that is gone or whose
+ * child is anonymised — the balance view counts neither.
+ */
 export async function voidPayment(
   user: SessionUser,
   input: VoidPaymentInput,
@@ -237,12 +241,19 @@ export async function voidPayment(
 
   return mutate(user, async (tx) => {
     const [row] = await tx
-      .select({ feeId: payment.feeId, childId: fee.childId, deletedAt: payment.deletedAt })
+      .select({
+        feeId: payment.feeId,
+        childId: fee.childId,
+        deletedAt: payment.deletedAt,
+        feeDeletedAt: fee.deletedAt,
+        anonymisedAt: child.anonymisedAt,
+      })
       .from(payment)
       .innerJoin(fee, eq(payment.feeId, fee.id))
+      .innerJoin(child, eq(fee.childId, child.id))
       .where(eq(payment.id, input.id))
       .limit(1);
-    if (!row || row.deletedAt) {
+    if (!row || row.deletedAt || row.feeDeletedAt || row.anonymisedAt) {
       throw new AppError("NOT_FOUND", strings.fees.errors.paymentMissing);
     }
 
